@@ -292,6 +292,14 @@ intel() {
       e223) product="Intel Arc Pro B70" mib=32768 ;;
       e222) product="Intel Arc Pro B65" mib=32768 ;;
       b080) product="Intel Arc B390" mib=0 ;;
+      # the other Battlemage (Xe2) cards: B580 and B570 (BMG-G21), Pro B60 and Pro B50
+      e20b) product="Intel Arc B580" mib=12288 ;;
+      e20c) product="Intel Arc B570" mib=10240 ;;
+      e211) product="Intel Arc Pro B60" mib=24576 ;;
+      e212) product="Intel Arc Pro B50" mib=16384 ;;
+      # Lunar Lake's Xe2 iGPU: the 130V and 140V share this id, and the registry's card is the 140V; its memory is the
+      # host's (unified, judged by RAM as the B390 is)
+      64a0) product="Intel Arc 140V" mib=0 ;;
       *) continue ;;
     esac
     [[ -e /dev/dri/by-path/pci-$a-render ]] || continue
