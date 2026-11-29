@@ -442,11 +442,20 @@
   },
   {
     "day": "2026-11-28",
-    "active": 48,
-    "running": 6,
-    "new": 0,
-    "started": 0,
+    "active": 119,
+    "running": 14,
+    "new": 10,
+    "started": 10,
+    "failed": 3,
+    "opened": 9
+  },
+  {
+    "day": "2026-11-29",
+    "active": 47,
+    "running": 7,
+    "new": 1,
+    "started": 4,
     "failed": 0,
-    "opened": 0
+    "opened": 1
   }
 ]
