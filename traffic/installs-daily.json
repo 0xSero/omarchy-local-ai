@@ -469,11 +469,20 @@
   },
   {
     "day": "2026-12-01",
-    "active": 50,
-    "running": 8,
-    "new": 0,
-    "started": 2,
+    "active": 144,
+    "running": 17,
+    "new": 5,
+    "started": 24,
     "failed": 0,
+    "opened": 22
+  },
+  {
+    "day": "2026-12-02",
+    "active": 51,
+    "running": 7,
+    "new": 3,
+    "started": 2,
+    "failed": 1,
     "opened": 1
   }
 ]
