@@ -33,7 +33,7 @@ Panel {
     path: Quickshell.env("HOME") + "/.local-ai/config.json"
     watchChanges: true
     onFileChanged: reload()
-    onLoaded: { var c = Model.parse(text()); root.key = c && c.key ? c.key : ""; root.refresh(true) }
+    onLoaded: { var c = Model.parse(text()); root.key = c && c.key ? c.key : ""; root.remember({ saved: Model.savedBg(c) }); root.refresh(true) }
     onLoadFailed: root.key = ""
   }
   // Whether the app is installed here, so the panel can tell "stopped" from "never installed". Only read, never run.
@@ -179,7 +179,7 @@ Panel {
   }
 
   // The popup is the app's panel edge to edge, inside the border every Omarchy popup has. It is built the first
-  // time it opens.
+  // time it opens, and is as tall as the panel says Home needs (Body.qml), up to the room the screen has.
   KeyboardPanel {
     id: panel
     anchorItem: button
@@ -191,7 +191,7 @@ Panel {
     readonly property real sides: Border.left(borderSpec) + Border.right(borderSpec)
     readonly property real inner: Math.max(0, Style.cornerRadius - Math.max(Border.left(borderSpec), Border.top(borderSpec)))
     contentWidth: panel.fittedContentWidth(Math.round(312 * root.unit) + sides)
-    contentHeight: panel.fittedContentHeight(Math.round(540 * root.unit))
+    contentHeight: panel.fittedContentHeight(panel.loadedContent ? panel.loadedContent.implicitHeight : Math.round(540 * root.unit))
 
     content: Body {
       id: body

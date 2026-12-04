@@ -20,6 +20,8 @@ Local AI for Omarchy is now the panel of the Local AI app (local.sybilsolutions.
 - The app's screens: Home as you have it set up (picks that open to what a model can do, live stats, the usage calendar, GPU memory), and everything in Settings: Home screen, Background, Agents and folder, Machines, Usage, Usage reporting, Models with their pages and cards, API endpoints, Registry, Hugging Face token, and the app's update.
 - Every state the app has a screen for: downloading, starting, taking longer, stopping, failed (with the engine's output), no reply, Docker missing, off or refused, no GPU, nothing fits, another machine out of reach, connecting and setting up a machine.
 - Omarchy's Agents panel shows Local AI and the model it is running (written by the app).
+- The panel is as tall as Home needs, up to the room the screen has, so the buttons never cut a block of Home off (the usage calendar, with the live stats above it, did not fit in the fixed height). Other screens keep the height Home had.
+- The picture is yours from the first frame: before the app has answered, and while it is stopped, the panel reads your choice from the app's settings file instead of drawing the sky first.
 - `size`, how large the panel is drawn.
 - `omarchy-shell sero.local-ai.ui shown` prints what the panel shows and which screen is open; `act` presses a button (`go|<screen>`, `home`, `start|<recipe>`, `stop`, `open`, `full`).
 - `test/model-test.js` presses every button against a made-up app and checks, from the plugin's own source, the programs it can run and the addresses written in it. `test/render.sh` draws every screen to a picture without a desktop.

@@ -44,7 +44,15 @@ FocusScope {
   readonly property real hair: Math.max(1, Math.round(u))
 
   implicitWidth: Math.round(312 * u)
-  implicitHeight: maxHeight > 0 ? Math.min(maxHeight, Math.round(540 * u)) : Math.round(540 * u)
+  implicitHeight: maxHeight > 0 ? Math.min(maxHeight, Math.round(fitted * u)) : Math.round(fitted * u)
+  // The panel is as tall as Home needs, so the buttons never cut a block of Home off: it grows when Home shows more
+  // and shrinks back when it shows less, and is never under 540. Other screens keep the height Home had, so the
+  // panel does not jump as you move about. Where the screen has less room than that, Home scrolls, as before.
+  property real fitted: 540
+  readonly property real natural: 52 + column.height / u + (foot.length ? 28 + footer.height / u : 14)
+  function fit() { if (bar.kind === "home" && column.height > 0) fitted = Math.max(540, Math.ceil(natural)) }
+  Connections { target: column; function onHeightChanged() { Qt.callLater(body.fit) } }
+  Connections { target: footer; function onHeightChanged() { Qt.callLater(body.fit) } }
   focus: true
 
   FontLoader { id: hanken; source: Qt.resolvedUrl("fonts/hanken.woff2") }
@@ -58,6 +66,7 @@ FocusScope {
     list.model = Qt.binding(function() { return body.items.length })
     flick.contentY = 0
     appear.restart()
+    Qt.callLater(fit)
   }
 
   // Where the picture's block is on Home. Under another block the picture starts there, and fades in.
