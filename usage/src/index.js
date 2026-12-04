@@ -8,6 +8,8 @@
 //   GET /                   the dashboard (src/page.html): open work from the registry's ops branch, the stats above, and the
 //                           plugin's GitHub traffic
 import PAGE from "./page.html";
+import { validAppReport } from "./app-protocol.js";
+import APP_SCHEMA from "../migrations/0003_anonymous_app_reports.sql";
 const ID = /^[0-9a-f]{32}$/;
 const VERSION = /^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/;
 const HW = /^[a-z0-9][a-z0-9-]{0,47}$/;
@@ -50,6 +52,28 @@ async function policy() {
   return csp;
 }
 const day = (offset = 0) => new Date(Date.now() - offset * DAY).toISOString().slice(0, 10);
+const empty = () => new Response(null, { status: 204, headers: SECURE });
+
+// A request's body as text, or null once it is larger than `max` bytes. A declared length is refused before anything
+// is read; a body sent without one is read piece by piece and dropped at the limit, so the worker never holds more.
+async function bodyText(request, max) {
+  if (Number(request.headers.get("content-length") || 0) > max) return null;
+  const reader = request.body?.getReader();
+  if (!reader) return "";
+  const parts = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) { await reader.cancel(); return null; }
+    parts.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) { all.set(part, at); at += part.byteLength; }
+  return new TextDecoder().decode(all);
+}
 
 function valid(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
@@ -73,10 +97,8 @@ async function ping(request, env) {
   const { success } = await env.LIMIT.limit({ key: ip });
   if (!success) return json({ error: "slow down" }, 429);
   if (!(request.headers.get("content-type") || "").startsWith("application/json")) return json({ error: "send JSON" }, 415);
-  // refuse a large body before reading it, then check what was actually sent
-  if (Number(request.headers.get("content-length") || 0) > 1024) return json({ error: "too large" }, 413);
-  const text = await request.text();
-  if (text.length > 1024) return json({ error: "too large" }, 413);
+  const text = await bodyText(request, 1024);
+  if (text === null) return json({ error: "too large" }, 413);
   let body;
   try {
     body = valid(JSON.parse(text));
@@ -93,7 +115,40 @@ async function ping(request, env) {
        opened = pings.opened + excluded.opened, downloaded = pings.downloaded + excluded.downloaded`,
   ).bind(day(), body.id, body.version, body.hw, body.running, body.launched,
     body.started, body.failed, body.opened, body.downloaded).run();
-  return new Response(null, { status: 204 });
+  return empty();
+}
+
+// The desktop app's table is made here when it is missing, from the migration file itself, once per isolate. A deploy
+// then needs no separate database step, and `wrangler d1 migrations apply` stays safe to run before or after it.
+let appTable;
+function appSchema(env) {
+  appTable ||= env.DB.batch(
+    APP_SCHEMA.replace(/^--.*$/gm, "").split(";").map((sql) => sql.trim()).filter(Boolean).map((sql) => env.DB.prepare(sql)),
+  ).catch((e) => { appTable = null; throw e; });
+  return appTable;
+}
+
+// A daily desktop-app report is unlinkable from every earlier report. The one-time batch id makes a retry a no-op,
+// including one that arrives on a later UTC day; unlike the plugin action totals, it is not an installation identity.
+async function appReport(request, env) {
+  const ip = request.headers.get("cf-connecting-ip");
+  if (!ip) return json({ error: "no address" }, 400);
+  const { success } = await env.LIMIT.limit({ key: ip });
+  if (!success) return json({ error: "slow down" }, 429);
+  if (!(request.headers.get("content-type") || "").startsWith("application/json")) return json({ error: "send JSON" }, 415);
+  const text = await bodyText(request, 1024);
+  if (text === null) return json({ error: "too large" }, 413);
+  let body;
+  try { body = validAppReport(JSON.parse(text)); } catch { body = null; }
+  if (!body) return json({ error: "invalid report" }, 400);
+  await appSchema(env);
+  await env.DB.prepare(
+    `INSERT INTO app_reports (id, day, version, os, running, launched, started, failed, opened, downloaded)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+     ON CONFLICT (id) DO NOTHING`,
+  ).bind(body.report, day(), body.version, body.os, body.running, body.launched,
+    body.started, body.failed, body.opened, body.downloaded).run();
+  return empty();
 }
 
 function tally(rows, key) {
@@ -143,6 +198,48 @@ async function stats(env) {
   };
 }
 
+// Small dimensions are not published: a version or OS is named only once at least five reports support it.
+// This avoids turning rare app builds or system types into a second, unintended identifier in the public API.
+function anonymousTally(rows, key) {
+  const raw = tally(rows, key), out = {};
+  let other = 0;
+  for (const [k, v] of Object.entries(raw)) if (v >= 5) out[k] = v; else other += v;
+  if (other) out.Other = other;
+  return out;
+}
+
+async function appStats(env) {
+  await appSchema(env);
+  // There is deliberately no weekly/monthly "unique installs" number. One row is one opted-in app's daily report;
+  // its one-time id cannot be linked to that app's report on another day.
+  const [totals, daily, dimensions] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT COUNT(CASE WHEN day = ?1 THEN 1 END) AS today,
+         COUNT(CASE WHEN day = ?1 AND running > 0 THEN 1 END) AS runningToday,
+         COUNT(CASE WHEN day = ?1 AND launched > 0 THEN 1 END) AS launchedToday,
+         COUNT(CASE WHEN day >= ?2 THEN 1 END) AS week,
+         COALESCE(SUM(CASE WHEN day >= ?3 THEN started END), 0) AS monthStarted,
+         COALESCE(SUM(CASE WHEN day >= ?3 THEN failed END), 0) AS monthFailed,
+         COALESCE(SUM(CASE WHEN day >= ?3 THEN opened END), 0) AS monthOpened,
+         COALESCE(SUM(CASE WHEN day >= ?3 THEN downloaded END), 0) AS monthDownloaded
+       FROM app_reports WHERE day >= ?3`,
+    ).bind(day(), day(6), day(29)),
+    env.DB.prepare(
+      `SELECT day, COUNT(*) AS active, SUM(running > 0) AS running, SUM(started) AS started,
+         SUM(failed) AS failed, SUM(opened) AS opened, SUM(downloaded) AS downloaded
+       FROM app_reports WHERE day >= ?1 GROUP BY day ORDER BY day`,
+    ).bind(day(34)),
+    env.DB.prepare("SELECT version, os FROM app_reports WHERE day >= ?1").bind(day(6)),
+  ]);
+  return {
+    updated: new Date().toISOString(),
+    method: { identity: "one-time random report ids only", reports: "about once per opted-in app per day", retentionDays: 35, cohortMinimum: 5 },
+    reports: totals.results[0],
+    daily: daily.results,
+    week: { versions: anonymousTally(dimensions.results, (r) => [r.version]), systems: anonymousTally(dimensions.results, (r) => [r.os]) },
+  };
+}
+
 export default {
   async fetch(request, env, ctx) {
     try {
@@ -152,12 +249,28 @@ export default {
       return json({ error: "unavailable" }, 503);
     }
   },
+  async scheduled(_event, env, ctx) {
+    // Individual desktop-app reports never outlive the documented window. The plugin's existing table is unchanged.
+    ctx.waitUntil(appSchema(env).then(() => env.DB.prepare("DELETE FROM app_reports WHERE day < ?1").bind(day(35)).run()));
+  },
 };
 
 async function route(request, env, ctx) {
   const { pathname } = new URL(request.url);
   if (pathname === "/v1/local-ai/ping") {
     return request.method === "POST" ? ping(request, env) : json({ error: "use POST" }, 405);
+  }
+  if (pathname === "/v1/local-ai-app/report") {
+    return request.method === "POST" ? appReport(request, env) : json({ error: "use POST" }, 405);
+  }
+  if (pathname === "/v1/local-ai-app/stats" && request.method === "GET") {
+    const cache = caches.default;
+    const key = new Request(new URL(pathname, request.url));
+    const hit = await cache.match(key);
+    if (hit) return hit;
+    const response = json(await appStats(env), 200, { "cache-control": "public, max-age=300", "access-control-allow-origin": "*" });
+    ctx.waitUntil(cache.put(key, response.clone()));
+    return response;
   }
   if (pathname === "/v1/local-ai/stats" && request.method === "GET") {
     const cache = caches.default;
