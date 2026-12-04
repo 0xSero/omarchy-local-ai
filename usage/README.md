@@ -91,9 +91,9 @@ node tests/app-protocol.test.mjs
 ## Deploy
 
 ```sh
-# Apply migrations before deploying code that reads the new table.
-npx wrangler d1 migrations apply local-ai-usage --remote
 npx wrangler@4 deploy
 # Confirm the daily app_reports retention trigger is present after deployment.
 npx wrangler@4 deployments list
 ```
+
+The desktop app's table needs no separate step: the worker makes it from `migrations/0003_anonymous_app_reports.sql` the first time it is needed. `npx wrangler d1 migrations apply local-ai-usage --remote` records the migrations with wrangler and is safe before or after a deploy (0003 changes nothing when the table is there). A token that can edit Workers scripts and routes is enough to deploy; applying migrations by hand also needs D1 edit.

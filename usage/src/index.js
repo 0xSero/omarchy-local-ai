@@ -9,6 +9,7 @@
 //                           plugin's GitHub traffic
 import PAGE from "./page.html";
 import { validAppReport } from "./app-protocol.js";
+import APP_SCHEMA from "../migrations/0003_anonymous_app_reports.sql";
 const ID = /^[0-9a-f]{32}$/;
 const VERSION = /^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/;
 const HW = /^[a-z0-9][a-z0-9-]{0,47}$/;
@@ -117,6 +118,16 @@ async function ping(request, env) {
   return empty();
 }
 
+// The desktop app's table is made here when it is missing, from the migration file itself, once per isolate. A deploy
+// then needs no separate database step, and `wrangler d1 migrations apply` stays safe to run before or after it.
+let appTable;
+function appSchema(env) {
+  appTable ||= env.DB.batch(
+    APP_SCHEMA.replace(/^--.*$/gm, "").split(";").map((sql) => sql.trim()).filter(Boolean).map((sql) => env.DB.prepare(sql)),
+  ).catch((e) => { appTable = null; throw e; });
+  return appTable;
+}
+
 // A daily desktop-app report is unlinkable from every earlier report. The one-time batch id makes a retry a no-op,
 // including one that arrives on a later UTC day; unlike the plugin action totals, it is not an installation identity.
 async function appReport(request, env) {
@@ -130,6 +141,7 @@ async function appReport(request, env) {
   let body;
   try { body = validAppReport(JSON.parse(text)); } catch { body = null; }
   if (!body) return json({ error: "invalid report" }, 400);
+  await appSchema(env);
   await env.DB.prepare(
     `INSERT INTO app_reports (id, day, version, os, running, launched, started, failed, opened, downloaded)
        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
@@ -197,6 +209,7 @@ function anonymousTally(rows, key) {
 }
 
 async function appStats(env) {
+  await appSchema(env);
   // There is deliberately no weekly/monthly "unique installs" number. One row is one opted-in app's daily report;
   // its one-time id cannot be linked to that app's report on another day.
   const [totals, daily, dimensions] = await env.DB.batch([
@@ -238,7 +251,7 @@ export default {
   },
   async scheduled(_event, env, ctx) {
     // Individual desktop-app reports never outlive the documented window. The plugin's existing table is unchanged.
-    ctx.waitUntil(env.DB.prepare("DELETE FROM app_reports WHERE day < ?1").bind(day(35)).run());
+    ctx.waitUntil(appSchema(env).then(() => env.DB.prepare("DELETE FROM app_reports WHERE day < ?1").bind(day(35)).run()));
   },
 };
 
