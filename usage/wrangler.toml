@@ -6,6 +6,10 @@ workers_dev = false
 preview_urls = false
 routes = [{ pattern = "usage.sybilsolutions.ai", custom_domain = true }]
 
+# Expire unlinkable desktop-app rows; only recent coarse aggregates are published. No request or identity data is logged.
+[triggers]
+crons = ["17 3 * * *"]
+
 [[d1_databases]]
 binding = "DB"
 database_name = "local-ai-usage"

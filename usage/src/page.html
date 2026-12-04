@@ -63,7 +63,7 @@ td a { text-decoration: underline; text-decoration-color: var(--faint); }
 <main>
   <h1>Dashboard</h1>
   <p class="sub">Local AI at a glance: what is open, what bounties owe, and who runs it. Live.</p>
-  <div class="jump"><a href="#work">Work</a><a href="#usage">Usage</a><a href="#github">GitHub</a></div>
+  <div class="jump"><a href="#work">Work</a><a href="#usage">Plugin usage</a><a href="#desktop-app">Desktop app</a><a href="#github">GitHub</a></div>
 
   <section id="work"><span class="label">Bounties</span>
     <div class="tiles" id="bounty" style="margin-top:0"></div>
@@ -76,29 +76,44 @@ td a { text-decoration: underline; text-decoration-color: var(--faint); }
     <div class="kv" id="status" style="margin-top:32px"></div>
   </section>
 
-  <section id="usage"><span class="label">Usage</span>
+  <section id="usage"><span class="label">Omarchy plugin · usage</span>
   <div class="tiles" id="tiles" style="margin-top:0"></div>
   </section>
 
-  <section><span class="label">Installs</span>
+  <section><span class="label">Omarchy plugin · installs</span>
     <div class="two">
       <div class="chart" id="active"></div>
       <div class="chart" id="new"></div>
     </div>
   </section>
 
-  <section><span class="label">Last 30 days</span>
+  <section><span class="label">Omarchy plugin · last 30 days</span>
     <div class="tiles" id="acts" style="margin-top:0"></div>
     <div class="two" style="margin-top:40px">
       <div class="chart" id="starts"></div>
     </div>
   </section>
 
-  <section><span class="label">This week</span>
+  <section><span class="label">Omarchy plugin · this week</span>
     <div class="two">
       <div class="chart"><h3>GPUs</h3><p>Installs active in the last 7 days, by the card Local AI found</p><div class="bars" id="gpus"></div><div class="note" id="cpu"></div></div>
       <div class="chart"><h3>Versions</h3><p>The version each of those installs runs</p><div class="bars" id="versions"></div></div>
     </div>
+  </section>
+
+  <section id="desktop-app"><span class="label">Local AI desktop app · anonymous usage</span>
+    <p class="note">About one report per opted-in app per day. There is no installation id, so these are reporting apps and activity totals—not unique users, weekly uniques or lifetime installs.</p>
+    <div class="tiles" id="apptiles"></div>
+    <div class="two" style="margin-top:40px">
+      <div class="chart" id="appactive"></div>
+      <div class="chart" id="appstarts"></div>
+    </div>
+    <div class="tiles" id="appacts"></div>
+    <div class="two" style="margin-top:40px">
+      <div class="chart"><h3>Operating systems</h3><p>Reports from the last 7 days · groups under five become Other</p><div class="bars" id="appsystems"></div></div>
+      <div class="chart"><h3>App versions</h3><p>Reports from the last 7 days · groups under five become Other</p><div class="bars" id="appversions"></div></div>
+    </div>
+    <p class="note" id="appupdated"></p>
   </section>
 
   <section id="github"><span class="label">GitHub and the marketplace</span>
@@ -111,9 +126,10 @@ td a { text-decoration: underline; text-decoration-color: var(--faint); }
 
   <section><span class="label">How it is counted</span>
     <p class="sub" style="margin:0">Every 12 hours the plugin sends a random install id, its version, the cards it found, how many models run, whether a model has ever answered on it, and since its last check-in how many models it started, how many starts failed, how many agents it opened and how many models it downloaded. Totals only: never which model, agent or folder. Actions wait on the machine until a check-in arrives, so none are lost or sent twice. No address or user agent is stored. "Ran a model, ever" counts installs where a model has answered (6.15.0 and later, including models run before updating) or one was running at a check-in. Turn it off with <code>omarchy-local-ai set ping off</code>. Counting began with 6.13.0 on 10 Oct 2026, so older installs that have not updated are not here. GitHub numbers are recorded daily by the plugin's <a href="https://github.com/0xSero/omarchy-local-ai/tree/stats/traffic" style="text-decoration:underline">traffic workflow</a>.</p>
+    <p class="sub" style="margin:24px 0 0"><strong>Desktop app:</strong> reporting is off by default and lives only in Settings under Usage reporting. Once enabled, about once a day the app sends its version, Linux/macOS/Windows system, number of models running, whether a model has run while reporting is enabled, and aggregate starts, failures, agent opens and completed model downloads. It never sends prompts, token counts, model or agent names, hardware, files, folders, machine or Tailscale details, or credentials. There is no installation id: each report has a fresh one-time random id solely to make retries idempotent. Individual reports are deleted after 35 days. Only these aggregates are public; version and OS groups under five are folded into Other.</p>
   </section>
 </main>
-<footer class="foot"><span id="updated">Loading…</span><a href="/v1/local-ai/stats">JSON</a><a href="https://raw.githubusercontent.com/sybil-solutions/local-ai-registry/ops/ops.json">Work JSON</a><a href="https://github.com/0xSero/omarchy-local-ai/tree/main/usage">Source</a></footer>
+<footer class="foot"><span id="updated">Loading…</span><a href="/v1/local-ai/stats">Plugin JSON</a><a href="/v1/local-ai-app/stats">App JSON</a><a href="https://raw.githubusercontent.com/sybil-solutions/local-ai-registry/ops/ops.json">Work JSON</a><a href="https://github.com/0xSero/omarchy-local-ai/tree/main/usage">Source</a></footer>
 
 <script>
 const RAW = "https://raw.githubusercontent.com/0xSero/omarchy-local-ai/stats/traffic/";
@@ -129,6 +145,7 @@ function tiles(el, items) {
 // One column of dots per day, at least 30 days wide. A dot is worth `per`; a remainder shows as a small shading dot on
 // top; the last day is crimson. Days before the series begins are left blank, not drawn as zero.
 function columns(el, title, sub, series, value, tip) {
+  if (!series.length) { el.innerHTML = `<h3>${title}</h3><p>Nothing counted yet.</p>`; return; }
   const pad = Math.max(0, 30 - series.length), first = new Date(series[0].day + "T00:00:00Z").getTime();
   const days = [...Array.from({ length: pad }, (_, i) => ({ day: new Date(first - (pad - i) * 864e5).toISOString().slice(0, 10), blank: true })), ...series];
   const rows = 12, max = Math.max(1, ...series.map(value)), per = Math.max(1, Math.ceil(max / rows));
@@ -197,6 +214,23 @@ get("/v1/local-ai/stats").then((u) => {
   bars($("versions"), Object.entries(u.week.versions).slice(0, 8));
   $("updated").textContent = "Updated " + new Date(u.updated).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
 }).catch((e) => { $("tiles").outerHTML = `<p class="err">Could not load the counter: ${e.message}</p>`; });
+
+get("/v1/local-ai-app/stats").then((u) => {
+  const r = u.reports;
+  tiles($("apptiles"), [[r.today, "reports today", true], [r.runningToday, "reporting a model running today"], [r.launchedToday, "reporting a model used, today"], [r.week, "reports in the last 7 days"]]);
+  tiles($("appacts"), [[r.monthStarted, "models started · 30 days"], [r.monthFailed, "starts that failed · 30 days"], [r.monthOpened, "agents opened · 30 days"], [r.monthDownloaded, "models downloaded · 30 days"]]);
+  const days = fill90(u.daily);
+  const chart = (id, title, sub, value, tip) => {
+    if (!days.length) $(id).innerHTML = `<h3>${title}</h3><p>No desktop-app reports yet.</p>`;
+    else columns($(id), title, sub, days, value, tip);
+  };
+  chart("appactive", "Anonymous reports per day", "About one per opted-in app · not unique users", (d) => d.active, (d) => `<b>${short(d.day)}</b> · ${fmt(d.active)} reports · ${fmt(d.running)} reporting a model`);
+  chart("appstarts", "Models started per day", "Aggregate starts from opted-in desktop apps", (d) => d.started ?? 0, (d) => `<b>${short(d.day)}</b> · ${fmt(d.started)} started · ${fmt(d.failed)} failed · ${fmt(d.opened)} agents opened`);
+  const system = (id) => ({ darwin: "macOS", win32: "Windows", linux: "Linux", Other: "Other" })[id] || id;
+  bars($("appsystems"), Object.entries(u.week.systems).map(([k, v]) => [system(k), v]));
+  bars($("appversions"), Object.entries(u.week.versions));
+  $("appupdated").textContent = "App stats updated " + new Date(u.updated).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+}).catch((e) => { $("apptiles").outerHTML = `<p class="err">Could not load desktop-app stats: ${esc(e.message)}</p>`; $("appupdated").textContent = "Desktop-app reporting is separate from plugin reporting, so one may load without the other."; });
 
 Promise.all([get(RAW + "summary.json"), get(RAW + "stars-daily.json"), get(RAW + "clones-daily.json")]).then(([s, stars, clones]) => {
   tiles($("gh"), [[s.repo.stars, "stars"], [s.clones.uniques_14d, "unique clones, 14 days"], [s.marketplace?.views, "marketplace views"], [s.marketplace?.hearts, "marketplace hearts"]]);
