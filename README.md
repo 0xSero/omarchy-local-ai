@@ -20,7 +20,7 @@ The first time you open it, the panel says **Get the Local AI app** and its butt
 
 - Omarchy with the Quattro shell and its bar. The plugin calls two of Omarchy's own commands, `omarchy-launch-browser` and `omarchy-launch-or-focus`, and `wl-copy`.
 - The [Local AI app](https://local.sybilsolutions.ai/download/), running for your user. It is a separate program with its own page, source ([sybil-solutions/local-ai-app](https://github.com/sybil-solutions/local-ai-app)) and removal steps.
-- To start a model, the app needs Docker that your user can reach and an NVIDIA or Intel Arc GPU. Where something is missing, the panel says what.
+- To start a model, the app needs Docker that your user can reach and an NVIDIA, Intel Arc or AMD card. A machine with none of them runs small models on its processor (x86-64 with AVX2). Where something is missing, the panel says what.
 
 The plugin itself needs no network: it talks only to the app on `127.0.0.1`.
 
@@ -94,7 +94,7 @@ The plugin holds no model list, starts no containers and stores nothing.
 
 ## Coming from 6.x
 
-Version 7 is a different program: 6.x ran models itself, 7 shows the app, which runs them. Before you update, stop your models in the 6.x panel. [docs/from-6.md](docs/from-6.md) says what the app does not do yet (AMD cards, CPU-only models, some agents), how to stay on 6.x, and how to remove what 6.x set up.
+Version 7 is a different program: 6.x ran models itself, 7 shows the app, which runs them. Before you update, stop your models in the 6.x panel. [docs/from-6.md](docs/from-6.md) says what the app does differently (no keyed gateway, no `tailscale serve` share), how to stay on 6.x, and how to remove what 6.x set up.
 
 ## Test
 

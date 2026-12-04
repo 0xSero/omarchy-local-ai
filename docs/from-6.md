@@ -21,15 +21,17 @@ draws it.
 Then update (`omarchy plugin update sero.local-ai`, or **Update Local AI** in the 6.x panel), open the panel and press
 **Get Local AI**.
 
-## What the app does not do yet
+## What is the same, and what the app does differently
+
+Version 7 needs Local AI 0.7.15 or newer for the first two rows. With an older app, AMD cards and machines with no
+card are told they have nothing to run on, and Crush and Grok are not listed; the app's own update fixes that.
 
 | 6.x | 7 with the app |
 |---|---|
-| NVIDIA, Intel Arc, AMD (ROCm) and CPU-only models | NVIDIA and Intel Arc on Linux. No AMD cards and no CPU-only models yet |
-| pi, Claude Code, Codex, OpenCode, omp, Crush, Grok, Copilot, Hermes | pi, Claude Code, Codex, OpenCode |
-| A keyed gateway in front of every model | Each engine answers on its own port on `127.0.0.1`; the app's own key guards the app |
-| Share a model on your tailnet with `tailscale serve` | Connect your other machines to each other in Machines; each runs the app |
-| Models start through a password prompt where Docker refuses your user | Docker must let your user in |
+| NVIDIA, Intel Arc, AMD and CPU-only models | All four. An AMD card is found without `amd-smi`. The processor's models are offered on a machine with no card that has models of its own; 6.x also listed them beside a card's |
+| pi, Claude Code, Codex, OpenCode, omp, Crush, Grok, Copilot, Hermes | All nine, and T3 Code and DeepSeek Harness. The app can also install and update them |
+| A keyed gateway in front of every model, on a Docker network of its own | No gateway. Each engine answers on its own port on `127.0.0.1` without a key, so any program of any account on the machine can call it. The app's own key guards the app, not the engines. Claude Code and Codex are offered on an engine that speaks their API itself |
+| Share one model on your tailnet with `tailscale serve`, over HTTPS, with the key | The app answers on your tailnet address, and your own machines that run it see each other's models in Machines. There is no HTTPS address and no key on an engine's port |
 
 Expect the app to download models again: it keeps them in its own folder and uses a copy found elsewhere only after
 checking it.

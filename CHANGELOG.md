@@ -25,10 +25,10 @@ Local AI for Omarchy is now the panel of the Local AI app (local.sybilsolutions.
 - `test/model-test.js` presses every button against a made-up app and checks, from the plugin's own source, the programs it can run and the addresses written in it. `test/render.sh` draws every screen to a picture without a desktop.
 
 ### Not carried over from 6.x
-- AMD cards and CPU-only models: the app does not run them yet. The last 6.x release keeps working for them ([docs/from-6.md](docs/from-6.md), Staying on 6.x).
-- omp, Crush, Grok, Copilot and Hermes: the app opens pi, Claude Code, Codex and OpenCode.
-- Starting containers through a password prompt: the app needs Docker that your user can reach.
-- The keyed gateway and sharing one model with `tailscale serve`: each engine answers on its own port on `127.0.0.1`, and your machines connect to each other in Machines.
+- The keyed gateway on a Docker network of its own: each engine answers on its own port on `127.0.0.1` without a key. The app's own key guards the app.
+- Sharing one model with `tailscale serve`: your machines that run the app see each other's models in Machines.
+
+AMD cards, machines with no card (models on the processor) and all nine agents carry over, with Local AI 0.7.15 or newer ([docs/from-6.md](docs/from-6.md)).
 
 ## [6.24.0] - 2026-10-18
 
