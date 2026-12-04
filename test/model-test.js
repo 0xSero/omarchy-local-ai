@@ -55,6 +55,11 @@ check('the top bar: the machine on Home, Close on a screen, bare with no app', [
 check('an update of the app is said in the top bar', view(scene('home-update').snap, {}).top.pill, 'Update');
 check('the picture: dark when off, lit when running, part way while starting', ['home-off', 'running', 'starting'].map((n) => view(scene(n).snap, scene(n).ui).art.lit), [0, 1, 0.55]);
 check('the background: an older setting means the fresco in that tone', [M.bgOf({ background: 'gray' }), M.bgOf({ background: 'own' }), M.bgOf({ background: 'own', picture: 5 })].map((b) => `${b.choice} ${b.tone} ${b.own}`), ['fresco gray null', 'clouds color null', 'own color legacy']);
+check('before the app answers, the picture is the one its settings file names', (() => {
+  const saved = M.savedBg({ key: 'k', background: 'own', tone: 'gray', picture: { id: 'aaaaaaaaaaaa', at: 7, type: 'image/jpeg' } });
+  const b = M.build(null, Object.assign(M.fresh(), { saved }), 0).bg, old = M.build(null, Object.assign(M.fresh(), { saved: M.savedBg({ background: 'own', picture: { at: 5, type: 'image/png' } }) }), 0).bg;
+  return [`${b.choice} ${b.tone} ${b.own} ${b.at}`, `${old.choice} ${old.own} ${old.at}`, M.savedBg({ key: 'k' }), M.build(null, M.fresh(), 0).bg.choice];
+})(), ['own gray aaaaaaaaaaaa 7', 'own legacy 5', null, 'clouds']);
 check('numbers are written short', [0, 999, 1000, 9950, 316000, 1200000, 12000000, 2.4e9].map(M.fmt).join(' '), '0 999 1.0K 9.9K 316K 1.2M 12M 2.4B');
 check('versions compare by their numbers', [M.newer('1.10.0', '1.9.0'), M.newer('1.9.0', '1.10.0'), M.newer('2.0', '2.0')], [true, false, false]);
 

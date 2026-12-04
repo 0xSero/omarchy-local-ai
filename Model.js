@@ -70,6 +70,7 @@ function fresh() {
     note: '', busy: false, command: '', logText: '',
     period: 'days', span: 'all', usage: null, ends: null, peers: null, install: null, link: null,
     asking: null, look: null, form: {}, cards: {}, moves: 0,
+    saved: null,        // the picture the app's settings file names, for before the app has answered
   };
 }
 function withDefaults(ui) { return Object.assign(fresh(), ui || {}); }
@@ -154,6 +155,13 @@ function bgOf(s) {
   var own = s ? s.pictureId || (s.picture ? 'legacy' : null) : null;
   if (choice === 'own' && !own) choice = 'clouds';
   return { choice: choice, tone: (s && s.tone) || tone, own: choice === 'own' ? own : null, at: s ? s.picture || 0 : 0 };
+}
+// The same choice as the app's settings file (~/.local-ai/config.json) holds it, shaped as a snapshot holds it. The
+// panel has it before the app answers and while the app is stopped, so it never draws the sky first and your picture after.
+function savedBg(c) {
+  if (!c || typeof c.background !== 'string') return null;
+  var p = c.picture && typeof c.picture === 'object' ? c.picture : null;
+  return { background: c.background, tone: typeof c.tone === 'string' ? c.tone : '', pictureId: p ? String(p.id || 'legacy') : null, picture: p ? Number(p.at) || 1 : null };
 }
 
 // Which screen the snapshot calls for. The first rule that matches wins.
@@ -662,7 +670,7 @@ function build(snap, uiIn, nowIn) {
   view.foot = spaced(view.foot || []);
   var art = find(view.items, function(x) { return x.t === 'art'; });
   view.art = art ? { pose: art.pose, p: art.p, lit: lit(art.pose, art.p) } : null;
-  view.bg = bgOf(s);
+  view.bg = bgOf(s || ui.saved);
   view.id = id;
   view.note = ui.note || '';
   // What the bar's mark says is always about the machine being shown, whatever screen is open.
@@ -863,4 +871,4 @@ function perform(env, action) {
   return out.then(end, function(e) { end(); env.set({ note: e && e.message ? e.message : 'Local AI did not answer' }); });
 }
 
-if (typeof module !== 'undefined') module.exports = { build: build, buttons: buttons, perform: perform, load: load, parse: parse, fmt: fmt, count: count, ago: ago, newer: newer, fresh: fresh, cardText: cardText, resolve: resolve, bgOf: bgOf, lit: lit };
+if (typeof module !== 'undefined') module.exports = { build: build, buttons: buttons, perform: perform, load: load, parse: parse, fmt: fmt, count: count, ago: ago, newer: newer, fresh: fresh, cardText: cardText, resolve: resolve, bgOf: bgOf, savedBg: savedBg, lit: lit };
