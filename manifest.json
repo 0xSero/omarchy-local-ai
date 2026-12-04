@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "sero.local-ai",
   "name": "Local AI",
-  "version": "6.24.0",
+  "version": "7.1.0",
   "author": "0xSero",
   "license": "MIT",
-  "description": "Run AI on your own computer. Local AI picks a model tested on your GPU (NVIDIA, Intel Arc, AMD) or CPU, starts it with one click, and opens your coding agent on it: Claude Code, Codex, pi, OpenCode and five more. Everything runs in Docker on 127.0.0.1, so your prompts never leave the machine. Install: omarchy plugin add https://github.com/0xSero/omarchy-local-ai --enable",
+  "description": "Run a local model on your own GPU and open a coding agent on it. This is the Omarchy panel of the Local AI app (local.sybilsolutions.ai): the app picks a model tested on your card, starts it in Docker on 127.0.0.1 and opens pi, Claude Code, Codex or OpenCode on it. The panel is the app itself at panel size, in the app's own design: models, live stats, usage, agents, machines and settings, without opening its window. Needs the Local AI app installed.",
   "kinds": [
     "bar-widget"
   ],
@@ -14,7 +14,7 @@
   },
   "barWidget": {
     "displayName": "Local AI",
-    "description": "Run a validated model on your GPU or CPU and open a coding agent on it.",
+    "description": "The Local AI app in your bar: pick a model, start it, open your agent on it, and everything in its Settings.",
     "category": "AI",
     "aliases": [
       "local-ai",
@@ -22,6 +22,14 @@
       "gpu"
     ],
     "defaultSection": "right",
-    "allowMultiple": false
+    "allowMultiple": false,
+    "defaults": {
+      "port": 18700,
+      "size": 110
+    },
+    "schema": [
+      { "key": "port", "type": "integer", "label": "Local AI's port", "min": 1024, "max": 65535, "defaultValue": 18700, "description": "The port the Local AI app answers on (LOCAL_AI_PORT)." },
+      { "key": "size", "type": "integer", "label": "Size (percent)", "min": 80, "max": 160, "step": 5, "defaultValue": 110, "description": "How large the panel is drawn. 100 is the size of the app's own window." }
+    ]
   }
 }
