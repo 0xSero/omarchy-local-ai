@@ -1,11 +1,10 @@
 # Local AI for Omarchy
 
-Run a model on your own GPU and open a coding agent on it, from the Omarchy bar.
+The Omarchy panel of [Local AI](https://local.sybilsolutions.ai): nine dots in the bar, and under them the app itself at panel size, in its own design. Pick a model, start it, open your coding agent on it, and reach everything in its Settings without opening its window.
 
-Local AI picks a model that was tested on your exact card, downloads and checks it, runs it in Docker, and opens
-Claude Code, Codex, pi, OpenCode or another agent on it in a folder you choose. Nothing leaves your machine.
+![Local AI in the Omarchy bar: the three picks, a running model, and usage](preview.png)
 
-![Local AI](preview.png)
+The panel is a window onto the Local AI app, which does the work. The app picks a model tested on your GPU from the [registry](https://github.com/sybil-solutions/local-ai-registry), downloads and checks its weights, starts it in Docker on `127.0.0.1`, and opens pi, Claude Code, Codex or OpenCode on it. The panel asks the app what the machine is doing and draws the answer; a button is a request to the app.
 
 ## Install
 
@@ -13,90 +12,108 @@ Claude Code, Codex, pi, OpenCode or another agent on it in a folder you choose. 
 omarchy plugin add https://github.com/0xSero/omarchy-local-ai --enable
 ```
 
-Then:
+That is the whole install of the plugin: no build, no setup step, nothing run as root. The dots appear in the bar.
 
-1. Open **Local AI** in the bar and click **Set up Local AI**. This is needed once per machine, and Omarchy asks for your password ([what setup does](docs/security.md#setup)).
-2. On the **models** tab, pick a model and click **Start**. The first start downloads the weights, which can take a while.
-3. When it is ready, click **Open** to start your coding agent on it.
-
-Updates show up on the home tab as **Update Local AI**. Something went wrong? See [troubleshooting](docs/troubleshooting.md).
-
-## Supported hardware
-
-Every model listed was downloaded, loaded, checked for correct answers and timed on that exact card. A machine with
-no tested model says so in the panel.
-
-<!-- cards: generated from recipes.json by `make docs` -->
-| Maker | Cards |
-|---|---|
-| NVIDIA | DGX Spark (GB10) 128 GB unified, GTX 1080 Ti 11 GB, RTX 2000 Ada 16 GB, RTX 3060 12 GB, RTX 3060 Ti 8 GB, RTX 3070 8 GB, RTX 3070 Laptop 8 GB, RTX 3070 Ti 8 GB, RTX 3080 10 GB, RTX 3080 Ti 12 GB, RTX 3090 24 GB, RTX 3090 Ti 24 GB, RTX 4000 Ada 20 GB, RTX 4060 8 GB, RTX 4060 Laptop 8 GB, RTX 4060 Ti 8 GB, RTX 4060 Ti 16 GB, RTX 4070 12 GB, RTX 4070 SUPER 12 GB, RTX 4070 Ti 12 GB, RTX 4070 Ti SUPER 16 GB, RTX 4080 16 GB, RTX 4080 SUPER 16 GB, RTX 4090 24 GB, RTX 5060 8 GB, RTX 5060 Ti 8 GB, RTX 5060 Ti 16 GB, RTX 5070 12 GB, RTX 5070 Ti 16 GB, RTX 5070 Ti Laptop 12 GB, RTX 5080 16 GB, RTX 5080 Laptop 16 GB, RTX 5090 32 GB, RTX 5090 Laptop 24 GB, RTX 6000 Ada 48 GB, RTX A6000 48 GB, RTX PRO 4000 Blackwell 24 GB, RTX PRO 4500 Blackwell 32 GB, RTX PRO 6000 Blackwell 96 GB, RTX Spark N1X 128 GB unified |
-| Intel | Arc B390 64 GB unified, Arc Pro B65 32 GB, Arc Pro B70 32 GB |
-| AMD | Instinct MI300X 192 GB, Radeon 8060S Graphics 64 GB unified, Radeon RX 7900 XT 20 GB, Radeon RX 7900 XTX 24 GB, Radeon RX 9070 XT 16 GB |
-| CPU | any x86-64 CPU with AVX2, Apple M1 8 GB |
-<!-- /cards -->
-
-The full list of models per card is in [local-ai-registry](https://github.com/sybil-solutions/local-ai-registry/blob/main/supported/README.md).
-Your card isn't there? The registry pays for new recipes ([bounties](https://github.com/sybil-solutions/local-ai-registry/issues?q=is%3Aissue+is%3Aopen+label%3Abounty)).
+The first time you open it, the panel says **Get the Local AI app** and its button opens [local.sybilsolutions.ai/download](https://local.sybilsolutions.ai/download/), where the app is one line to install for your user. Once the app runs, the panel shows your GPU and its models by itself.
 
 ## Requirements
 
-- Omarchy with its bar.
-- Docker 28 or later (Omarchy ships 29).
-- NVIDIA: the driver. Setup installs the container toolkit.
-- AMD: ROCm's `amd-smi`.
-- Enough disk for the model. The panel shows each model's size, and the RAM and disk it needs, before you start it.
-- Optional: Tailscale, to share a model with your other machines. A Hugging Face token in `~/.cache/huggingface/token` is used for downloads if you have one.
+- Omarchy with the Quattro shell and its bar. The plugin calls two of Omarchy's own commands, `omarchy-launch-browser` and `omarchy-launch-or-focus`, and `wl-copy`.
+- The [Local AI app](https://local.sybilsolutions.ai/download/), running for your user. It is a separate program with its own page, source ([sybil-solutions/local-ai-app](https://github.com/sybil-solutions/local-ai-app)) and removal steps.
+- To start a model, the app needs Docker that your user can reach and an NVIDIA or Intel Arc GPU. Where something is missing, the panel says what.
 
-## Agents
+The plugin itself needs no network: it talks only to the app on `127.0.0.1`.
 
-pi, Claude Code, Codex, OpenCode, omp, Crush, Grok, Copilot and Hermes. Local AI opens the agent in a terminal,
-already pointed at your model. It does not change the agent's own config.
+## Use
 
-To use the model from another tool, open the model's page and copy its address under **this machine**. The key is in
-`~/.local/state/omarchy/local-ai/gateway.key`. The gateway speaks the OpenAI, Anthropic and Responses APIs.
+- **Bar**: the dots are faint when nothing runs, lit when a model is ready, rippling while one starts, red when one failed. Click for the panel.
+- **Home**: the model and its state over your picture; the three picks (Fast, Balanced, Smart) when nothing runs, each opening to what it can do; speed and tokens while one runs; usage and GPU memory, as you have Home set up in the app. **Run** or **Download** starts the chosen model, **Open** opens your agent on it, and the button beside it chooses another agent.
+- **The menu** (top right) is the app's Settings: the Home screen's blocks and their order, the background, agents (default, install, update, folder, terminal), your other machines (use one, connect one on your Tailscale, add one by address), usage (this run, today, month, all time, by model, and the calendar), and usage reporting. Under Advanced: every model with its page and card, API endpoints and where requests come from, the registry, your Hugging Face token. The version at the bottom opens the app's update.
+- **The machine's name** (top left) opens Machines. It is blurred until you point at it.
+- **The square beside the menu** opens the app's own window, for what needs its room: editing a recipe, and adding and cropping your own pictures.
+- **Keys**: Enter presses the main button, Escape closes a screen and then the panel, Up and Down move through the picks.
+- **From a script**: `omarchy-shell sero.local-ai.ui shown` prints what the panel shows, and `omarchy-shell sero.local-ai.ui act "go|usage"` presses a button: `start|<recipe>`, `stop`, `open`, `go|<screen>`, `home`, `full`.
 
-## From a shell
+## Settings
 
-Everything the panel does is also a command. The backend is one script in the plugin folder:
+| Key | Default | |
+|---|---|---|
+| `port` | `18700` | The port the app answers on, if you set `LOCAL_AI_PORT` |
+| `size` | `110` | How large the panel is drawn, in percent. 100 is the size of the app's own window |
 
 ```bash
-alias omarchy-local-ai=~/.config/omarchy/plugins/sero.local-ai/bin/omarchy-local-ai
-
-omarchy-local-ai setup                       # one-time machine setup
-omarchy-local-ai run <recipe> <gpu>          # e.g. run qwen38-27b-exl3-3bpw-rtx3090-sglang-tp1 nvidia:0
-omarchy-local-ai stop <recipe>
-omarchy-local-ai open <recipe>               # open the chosen agent on it
-omarchy-local-ai download <recipe> [off]     # download without starting, or cancel
-omarchy-local-ai forget <recipe>             # delete a stopped model's weights
-omarchy-local-ai share <recipe> [off]        # share on your tailnet
-omarchy-local-ai set agent|folder <value>    # default agent and folder
-omarchy-local-ai set ping on|off             # anonymous usage counts
-omarchy-local-ai registry                    # check for catalog changes now
-omarchy-local-ai log
+omarchy bar set sero.local-ai port 18800 --json
 ```
 
-## Privacy
+## Privacy and usage reporting
 
-Your prompts and answers stay on your machine. Local AI sends nothing about you or your use unless you allow
-anonymous usage counts, which it asks about once. [docs/privacy.md](docs/privacy.md) shows exactly what is sent.
+**The plugin sends nothing, to anyone.** It has no counter, no install id and no address of its own to call. From version 7 it no longer pings the install counter that 6.x had.
+
+**The app has one switch, and it is off.** Under **Settings › Usage reporting** (in the panel's menu, or the app's window) you can let the app send one small anonymous report about once a day. Until you turn it on nothing is sent, and nothing from before is counted afterwards. A report is exactly this:
+
+```json
+{"schema": 1, "report": "<fresh one-time id>", "version": "0.7.16", "os": "linux", "running": 1,
+ "launched": true, "actions": {"started": 1, "failed": 0, "opened": 1, "downloaded": 0}}
+```
+
+- There is no installation id. `report` is new for every report and only stops a retry being counted twice, so one day's report cannot be tied to another day's, or to you.
+- Never included: prompts, conversations, model or agent names, token counts, hardware, folders, machine or Tailscale details, credentials.
+- The receiving service keeps those fields and the day, and no address or other header. Rows are deleted after 35 days.
+- Turning the switch off stops a request under way and clears what was waiting. `DO_NOT_TRACK=1` in the app's environment forces it off.
+
+The totals are public at [usage.sybilsolutions.ai](https://usage.sybilsolutions.ai/), in the section **Desktop app**; a version or system with fewer than five reports is shown as Other. The service's source, its tests and what it stores are in [`usage/`](usage).
+
+## Security
+
+What the plugin can reach, all of it:
+
+| | |
+|---|---|
+| Network | One address, the app on `127.0.0.1` (the `port` setting). Nothing else is ever asked |
+| Programs | `omarchy-launch-or-focus` (the app's window), `omarchy-launch-browser` (a link you press, `http` and `https` only), `wl-copy` (a Copy button) |
+| Files read | `~/.local-ai/config.json` for the app's key, your own picture in `~/.local-ai`, and whether the app's files exist |
+| Files written | None. What you set in the panel is saved by the app |
+
+- **The app's key** is read from a file only you can read, sent only to `127.0.0.1` in a header, and never drawn: the API endpoints screen shows its last four letters, and Copy hands it to `wl-copy` on standard input, not on a command line.
+- **Text from elsewhere is shown as text.** A model's Hugging Face card is stripped to plain text first: no markup, pictures or links from it are followed.
+- **Nothing is installed, started as a service or run as root** by the plugin, when it is added, updated or used.
+
+`node test/model-test.js` checks these from the plugin's own source: the programs it can run, the addresses written in it, and that no button acts when the app is not there. Report a problem privately through the repository's Security tab.
+
+## How it works
+
+| File | What |
+|---|---|
+| `Panel.qml` | The part that lives in the bar: the dots, the popup, and the few things a button may reach for. Reads the app's key and asks `GET /api/state` on `127.0.0.1` |
+| `Model.js` | Plain functions, following the app's own page: the app's answer in, one screen out as a list of rows, and what each button asks of the app |
+| `Body.qml` | Draws a screen in the app's design. It knows nothing of the bar or the app, so it can be drawn anywhere |
+| `fonts/` | Hanken Grotesk, the app's typeface (SIL Open Font License) |
+| `usage/` | The public counter at usage.sybilsolutions.ai (a Cloudflare Worker). Not part of the installed plugin's behaviour |
+
+The plugin holds no model list, starts no containers and stores nothing.
+
+## Coming from 6.x
+
+Version 7 is a different program: 6.x ran models itself, 7 shows the app, which runs them. Before you update, stop your models in the 6.x panel. [docs/from-6.md](docs/from-6.md) says what the app does not do yet (AMD cards, CPU-only models, some agents), how to stay on 6.x, and how to remove what 6.x set up.
+
+## Test
+
+```bash
+make check                     # everything below, and the manifest
+node test/model-test.js        # what every screen says and what every button asks, against a made-up app
+test/render.sh /tmp/screens    # every screen as a PNG, drawn by Qt with no desktop, bar or app
+```
+
+`test/fixtures.js` holds the made-up machines both use.
 
 ## Remove
 
 ```bash
-~/.config/omarchy/plugins/sero.local-ai/bin/omarchy-remove-ai-local   # stops models, deletes containers, images, weights, settings
 omarchy plugin remove sero.local-ai
 ```
 
-## More
+That removes the panel and everything it brought. The app, its models and its settings stay; [its own page](https://local.sybilsolutions.ai/download/) says how to remove them.
 
-- [docs/troubleshooting.md](docs/troubleshooting.md): an error message and what to do about it.
-- [docs/security.md](docs/security.md): what setup changes, how models are isolated, and the gateway key.
-- [docs/catalog.md](docs/catalog.md): how new models arrive, downloads, and removal.
-- [docs/privacy.md](docs/privacy.md): the usage counts, field by field.
-- [docs/legacy-polkit.md](docs/legacy-polkit.md): the red banner about files left by Local AI 6.0-6.4.
-- [docs/design.md](docs/design.md): how the plugin works inside, for contributors.
-- [docs/releases.md](docs/releases.md): branches and releases.
+## Licence
 
-## License
-
-[MIT](LICENSE). Model-maker marks in `Logos.js` come from [lobe-icons](https://github.com/lobehub/lobe-icons) (MIT) and, for Intel and AMD, [Simple Icons](https://simpleicons.org) (CC0). The agent, model-maker and GPU-maker logos are trademarks of their owners, shown to identify compatibility only; Local AI is not affiliated with or endorsed by any of them.
+MIT (see `LICENSE`). Hanken Grotesk is under the SIL Open Font License (`fonts/OFL.txt`). The Local AI app is a separate program with its own terms.

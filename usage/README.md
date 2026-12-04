@@ -13,6 +13,8 @@ Counts the [Local AI](https://github.com/0xSero/omarchy-local-ai) Omarchy plugin
 
 ## What an install sends
 
+This is what the 6.x plugin sends. From 7.0 the plugin is the panel of the Local AI app and sends nothing; the numbers under **Omarchy plugin** on the dashboard are 6.x installs.
+
 When the plugin checks the registry for new models (every 12 hours while the bar runs), it sends:
 
 ```json
