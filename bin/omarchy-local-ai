@@ -519,7 +519,8 @@ tree() {
   fi
 }
 
-size() { stat -c %s -- "$1" 2>/dev/null || echo 0; }
+# size <file>: of the file a link points to too (the Hugging Face cache's snapshot entries are links into blobs/)
+size() { stat -L -c %s -- "$1" 2>/dev/null || echo 0; }
 
 # good <file> <size> <sha256|git:sha1>: the file is complete and matches the hash the Hub lists for it: a large file's
 # SHA-256, or a small one's Git blob SHA-1, which is of "blob <size>\0" and then the content

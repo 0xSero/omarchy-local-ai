@@ -47,6 +47,12 @@ SERVE='hello\n' fetch m "$item"
 rm -rf "$dest" "$TMP/downloads"; cp "$TMP/right" "$cache/config.json"
 SERVE='' fetch m "$item"
 [[ $(cat "$dest/config.json") == hello && ! -e $TMP/downloads ]] || { echo 'not ok - a matching cached file was not reused'; exit 1; }
+# as the Hub's own clients leave it: each snapshot entry is a symlink into blobs/, measured at the file it points to
+rm -rf "$dest"; mkdir -p "$cache/../../blobs"; cp "$TMP/right" "$cache/../../blobs/hello"
+rm -f "$cache/config.json"; ln -s ../../blobs/hello "$cache/config.json"
+SERVE='' fetch m "$item"
+[[ $(cat "$dest/config.json") == hello && ! -e $TMP/downloads ]] || { echo 'not ok - a matching cached file behind a snapshot symlink was not reused'; exit 1; }
+rm -f "$cache/config.json"
 rm -rf "$dest"; cp "$TMP/wrong" "$cache/config.json"
 if (SERVE='jello\n' fetch m "$item") 2>"$TMP/err"; then echo 'not ok - a small file with other content was accepted'; exit 1; fi
 grep -q 'config.json does not match the pinned revision' "$TMP/err" && [[ ! -f $dest/.verified2 && ! -e $dest/config.json ]] ||
