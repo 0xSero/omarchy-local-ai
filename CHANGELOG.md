@@ -4,6 +4,9 @@ Versions follow semver and live in `manifest.json`. Every release is a tag `vX.Y
 
 ## [Unreleased]
 
+### Added
+- The Intel Arc Pro B60 (`8086:e211`, 24 GB) is detected and named. It has no recipes yet: until the registry adds an `intel-arc-pro-b60-24gb` card kind and a recipe sync brings it here, the card is listed with nothing to run.
+
 ## [6.24.0] - 2026-10-18
 
 ### Changed
