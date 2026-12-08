@@ -523,11 +523,20 @@
   },
   {
     "day": "2026-12-07",
-    "active": 46,
-    "running": 3,
-    "new": 0,
-    "started": 0,
+    "active": 155,
+    "running": 20,
+    "new": 8,
+    "started": 13,
     "failed": 0,
-    "opened": 0
+    "opened": 27
+  },
+  {
+    "day": "2026-12-08",
+    "active": 47,
+    "running": 5,
+    "new": 0,
+    "started": 2,
+    "failed": 0,
+    "opened": 2
   }
 ]
