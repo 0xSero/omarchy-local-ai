@@ -1,18 +1,19 @@
 {
-  "updated": "2026-12-08",
+  "updated": "2026-12-09",
   "installs": {
-    "installs": 471,
-    "today": 47,
+    "installs": 474,
+    "today": 46,
     "week": {
       "versions": {
         "6.24.0": 168,
         "6.13.0": 19,
         "6.13.3": 9,
         "6.13.2": 4,
-        "6.23.1": 2,
         "6.17.0": 2,
-        "6.23.0": 1,
+        "0.0.1": 1,
         "6.13.7": 1,
+        "6.23.1": 1,
+        "6.23.0": 1,
         "6.13.6": 1,
         "6.19.0": 1
       },
@@ -20,34 +21,35 @@
         "x86-64-avx2-cpu": 194,
         "rtx-3090-24gb": 11,
         "none": 9,
-        "rtx-3060-12gb": 8,
-        "rtx-4060-laptop-8gb": 7,
+        "rtx-3060-12gb": 9,
+        "rtx-4060-laptop-8gb": 6,
         "rx-9070-xt-16gb": 4,
-        "rtx-3060-ti-8gb": 4,
         "rtx-4090-24gb": 4,
         "rtx-5070-ti-16gb": 4,
         "rtx-5080-16gb": 3,
+        "rtx-3060-ti-8gb": 3,
         "rtx-3080-10gb": 3,
-        "rtx-3080-ti-12gb": 3,
         "rtx-4080-16gb": 3,
+        "rtx-3080-ti-12gb": 3,
         "rtx-5060-8gb": 2,
         "apple-m1-8gb": 2,
-        "rtx-4070-12gb": 2,
         "rx-7900-xtx-24gb": 2,
-        "rtx-4060-8gb": 2,
+        "intel-arc-b390-64gb": 2,
         "rtx-a2000-laptop-8gb": 2,
         "rx-7900-xt-20gb": 2,
-        "intel-arc-b390-64gb": 2,
-        "rtx-5070-12gb": 1,
-        "local-intel-iris-xe-adl-gt2": 1,
+        "rtx-4060-8gb": 2,
+        "rtx-4070-12gb": 2,
         "rtx-4050-laptop-6gb": 1,
         "rtx-3070-8gb": 1,
+        "local-intel-iris-xe-adl-gt2": 1,
         "rtx2060withmaxqdesign": 1,
         "rtx-4060-ti-16gb": 1,
         "rx-6700-xt-12gb": 1,
+        "intel-arc-pro-b60-24gb": 1,
         "radeon-8060s-64gb": 1,
         "rtx-4060-ti-8gb": 1,
         "ryzen-ai-max-365-128gb": 1,
+        "radeon-890m-48gb": 1,
         "dgx-spark-gb10-128gb": 1,
         "rtx-pro-4500-blackwell-32gb": 1,
         "rtx-5080-laptop-16gb": 1,
@@ -56,62 +58,61 @@
         "rx-6800-xt-16gb": 1,
         "rtx-5060-ti-16gb": 1,
         "gtx-1060-6gb": 1,
-        "radeon-890m-48gb": 1,
         "rtx2080ti-22gb": 1,
         "rtx3080-12gb": 1
       }
     },
-    "month": 295,
-    "monthRunning": 90,
-    "launched": 227,
-    "monthUsed": 132,
-    "monthStarted": 381,
-    "monthFailed": 37,
-    "monthOpened": 412,
-    "monthDownloaded": 59
+    "month": 296,
+    "monthRunning": 92,
+    "launched": 230,
+    "monthUsed": 136,
+    "monthStarted": 390,
+    "monthFailed": 39,
+    "monthOpened": 425,
+    "monthDownloaded": 66
   },
   "marketplace": {
-    "views": 11731,
+    "views": 11798,
     "copies": 0,
-    "hearts": 110
+    "hearts": 111
   },
   "repo": {
-    "stars": 206,
-    "forks": 38,
+    "stars": 209,
+    "forks": 39,
     "watchers": 0,
-    "open_issues": 20,
-    "size_kb": 40420
+    "open_issues": 21,
+    "size_kb": 40482
   },
   "clones": {
-    "days": 100,
+    "days": 101,
     "first": "2026-08-29",
-    "last": "2026-12-06",
-    "total": 10577,
+    "last": "2026-12-07",
+    "total": 10636,
     "peak_day": "2026-12-04",
     "peak": 646,
-    "daily_uniques_sum": 4825,
-    "uniques_14d": 511
+    "daily_uniques_sum": 4869,
+    "uniques_14d": 529
   },
   "views": {
-    "days": 100,
+    "days": 101,
     "first": "2026-08-29",
-    "last": "2026-12-06",
-    "total": 5150,
+    "last": "2026-12-07",
+    "total": 5187,
     "peak_day": "2026-09-24",
     "peak": 354,
-    "daily_uniques_sum": 3159,
+    "daily_uniques_sum": 3188,
     "uniques_14d": 481
   },
   "stars": {
-    "days": 80,
+    "days": 81,
     "first": "2026-09-20",
-    "last": "2026-12-08",
+    "last": "2026-12-09",
     "first_count": 24,
-    "last_count": 206,
-    "gained": 182
+    "last_count": 209,
+    "gained": 185
   },
   "downloads": {
-    "total": 339,
+    "total": 340,
     "release_count": 91,
     "latest": "v6.24.0",
     "by_release": [
@@ -227,11 +228,11 @@
         "tag": "v6.19.0",
         "name": "v6.19.0",
         "published": "2026-10-16T17:21:13Z",
-        "downloads": 3,
+        "downloads": 4,
         "assets": [
           {
             "name": "omarchy-local-ai-6.19.0.tar.gz",
-            "downloads": 3
+            "downloads": 4
           }
         ]
       },
@@ -1190,9 +1191,9 @@
     ]
   },
   "interactions": {
-    "day": "2026-12-08",
-    "stars": 206,
-    "forks": 38,
+    "day": "2026-12-09",
+    "stars": 209,
+    "forks": 39,
     "watchers": 0,
     "issues": {
       "open": 7,
@@ -1200,10 +1201,10 @@
       "total": 19
     },
     "pull_requests": {
-      "open": 13,
+      "open": 14,
       "merged": 136,
       "closed": 8,
-      "total": 157
+      "total": 158
     },
     "discussions": 0,
     "default_branch": "main",
@@ -1211,24 +1212,24 @@
   },
   "referrers": [
     {
-      "referrer": "github.com",
+      "referrer": "Google",
       "count": 124,
-      "uniques": 98
+      "uniques": 108
     },
     {
-      "referrer": "Google",
-      "count": 122,
-      "uniques": 105
+      "referrer": "github.com",
+      "count": 115,
+      "uniques": 93
     },
     {
       "referrer": "search.brave.com",
-      "count": 31,
-      "uniques": 20
+      "count": 26,
+      "uniques": 18
     },
     {
       "referrer": "DuckDuckGo",
-      "count": 19,
-      "uniques": 19
+      "count": 22,
+      "uniques": 22
     },
     {
       "referrer": "t.co",
@@ -1265,20 +1266,20 @@
     {
       "path": "/0xSero/omarchy-local-ai",
       "title": "Overview",
-      "count": 596,
-      "uniques": 456
+      "count": 583,
+      "uniques": 465
     },
     {
       "path": "/0xSero/omarchy-local-ai/issues",
       "title": "/issues",
-      "count": 10,
-      "uniques": 6
+      "count": 12,
+      "uniques": 7
     },
     {
       "path": "/0xSero/omarchy-local-ai/blob/main/preview.png",
       "title": "/blob/main/preview.png",
-      "count": 9,
-      "uniques": 9
+      "count": 8,
+      "uniques": 8
     },
     {
       "path": "/0xSero/omarchy-local-ai/tree/main",
@@ -1287,10 +1288,10 @@
       "uniques": 4
     },
     {
-      "path": "/0xSero/omarchy-local-ai/pulls",
-      "title": "/pulls",
-      "count": 6,
-      "uniques": 3
+      "path": "/0xSero/omarchy-local-ai/tree/main/agents",
+      "title": "/tree/main/agents",
+      "count": 5,
+      "uniques": 5
     },
     {
       "path": "/0xSero/omarchy-local-ai/blob/main/Model.js",
@@ -1299,16 +1300,10 @@
       "uniques": 4
     },
     {
-      "path": "/0xSero/omarchy-local-ai/blob/main/recipes.json",
-      "title": "/blob/main/recipes.json",
-      "count": 4,
-      "uniques": 4
-    },
-    {
-      "path": "/0xSero/omarchy-local-ai/tree/main/agents",
-      "title": "/tree/main/agents",
-      "count": 4,
-      "uniques": 4
+      "path": "/0xSero/omarchy-local-ai/pulls",
+      "title": "/pulls",
+      "count": 5,
+      "uniques": 2
     },
     {
       "path": "/0xSero/omarchy-local-ai/tree/main/docs",
@@ -1321,6 +1316,12 @@
       "title": "/tree/main/usage",
       "count": 4,
       "uniques": 4
+    },
+    {
+      "path": "/0xSero/omarchy-local-ai/blob/main/README.md",
+      "title": "/blob/main/README.md",
+      "count": 4,
+      "uniques": 3
     }
   ]
 }
