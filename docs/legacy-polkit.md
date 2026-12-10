@@ -20,13 +20,12 @@ their paths at the end of setup, so on a machine that once ran 6.0-6.4 they may 
 
 ## What Local AI does about them
 
-While any such file is there, for any account, Local AI stops. Home shows a red banner that links to this page.
-Starting a model, sharing one and setup refuse with the same reason. Only root can delete the files, so Local AI does
-not delete them for you.
+The last 6.x releases stopped while any such file was there, for any account: Home showed a red banner that linked
+to this page, and starting a model, sharing one and setup refused. Only root can delete the files, so Local AI never
+deleted them for you.
 
-Local AI can always see the actions, because `/etc/polkit-1/actions` is readable by every account. Most systems do
-not let a normal account read `/etc/polkit-1/rules.d`, so a rule whose action is already gone may not be seen. That
-rule allows nothing on its own, but the commands below remove it too.
+Version 7 runs nothing as root and has no backend script for polkit to run, so it does not look for these files. They
+are still dangerous on a machine that has them, whichever version is installed: check with the commands below.
 
 ## Remove them
 

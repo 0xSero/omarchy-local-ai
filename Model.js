@@ -1,706 +1,902 @@
-// What the Local AI widget shows, as data: the backend's snapshot and the widget's ui state in, a view out.
-// Panel.qml draws the view and turns its actions ("verb|arg|arg") into backend verbs. No Qt, no side effects.
+// Local AI's Omarchy panel, as data. The app's snapshot (GET /api/state) and what the panel knows (ui) go in; one
+// screen comes out, as a list of typed rows Body.qml draws. Plain functions with no side effects, so every screen
+// can be drawn, and tested, without the app (node test/model-test.js).
+//
+// It follows the app's own page, file for file: web/state.js (which screen), web/screens.js and web/components/
+// (what is on it) and web/actions.js (what a button does). The same model is shown, with the same words.
+//
+// build(snap, ui, now) returns
+//   { mark, id, top, art, bg, items, foot, note, enter, word, line }
+//   mark    what the bar's mark says: "" idle, "ready", "busy", "failed"
+//   id      the screen
+//   top     the bar across the top: { kind: "home", machine, remote, pill } | { kind: "close", to } | { kind: "bare" }
+//   art     the picture behind the top, when the screen has one: { pose, p, lit }
+//   bg      which picture: { choice, tone, own }
+//   items   what scrolls: [{ t, gap, ... }]; `t` names the row, `gap` is the room above it
+//   foot    what stays at the bottom: the buttons
+//   enter   the action Enter runs
+// perform(env, action) runs a button: it changes ui and asks the app, through the few things `env` can do.
+// An action is a word and its arguments joined by "|".
 
-// rounded before the unit is picked, so 999,950 is 1M, not 1000K, and a few MB are <0.1 GB, not 0 GB
-function k(n) {
-  n = n || 0
-  var t = Math.round(n / 100) / 10
-  return t >= 1000 ? Math.round(n / 1e5) / 10 + "M" : n >= 1e3 ? t + "K" : String(n)
-}
-function gb(n) { return (n >= 9.95 ? Math.round(n) : n > 0 && n < 0.05 ? "<0.1" : Math.round(n * 10) / 10) + " GB" }
-function ctx(n) { return n >= 1024 ? Math.round(n / 1024) + "K" : String(n || 0) }
-function dur(s) {
-  s = Math.max(0, Math.round(s))
-  return s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + ":" + ("0" + Math.floor(s % 3600 / 60)).slice(-2) + "h"
-}
-// how long ago a unix time was, in the fewest words: now, 12m ago, 10h ago, 3d ago
-function ago(t) {
-  var s = Date.now() / 1000 - (t || 0)
-  return s < 300 ? "now" : s < 3600 ? Math.round(s / 60) + "m ago" : s < 86400 ? Math.floor(s / 3600) + "h ago" : Math.floor(s / 86400) + "d ago"
-}
-function home(dir) { return (dir || "").replace(/^\/home\/[^\/]+/, "~") }
-function find(list, key, v) { return (list || []).filter(function(x) { return x[key] === v })[0] || null }
-// a recipe this machine can run: one whose `needs` (RAM, disk, an NVMe drive) the backend found met; the best of a
-// list is the first of those, the registry's order otherwise kept
-function fits(r) { return !r.unfit }
-function best(list) { return (list || []).filter(fits)[0] || null }
-// downloading, starting, stopping, or a state this panel does not know yet: not settled either way
-function working(d) { return d.state !== "ready" && d.state !== "error" }
-// Stop, but nothing while it is already stopping
-function stop(d) { return d.state === "stopping" ? "" : "stop|" + d.id }
+var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+var MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+var WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+var DAY = 864e5;
 
-function parse(text) { try { return JSON.parse(text) } catch (e) { return null } }
+// ---------------------------------------------------------------- how numbers, sizes and times are written
 
-// APCA-W3 0.1.9 lightness contrast (Lc) of text on a background. Colors are {r, g, b} in 0..1, as Qt gives them.
-// Every text and line color in the panel is picked by the Lc it must reach, so any theme stays readable.
-function lum(c) { return 0.2126729 * Math.pow(c.r, 2.4) + 0.7151522 * Math.pow(c.g, 2.4) + 0.072175 * Math.pow(c.b, 2.4) }
-function apca(text, bg) {
-  var t = lum(text), b = lum(bg)
-  if (t < 0.022) t += Math.pow(0.022 - t, 1.414)
-  if (b < 0.022) b += Math.pow(0.022 - b, 1.414)
-  if (Math.abs(b - t) < 0.0005) return 0
-  var s = b > t ? (Math.pow(b, 0.56) - Math.pow(t, 0.57)) * 1.14 : (Math.pow(b, 0.65) - Math.pow(t, 0.62)) * 1.14
-  return Math.abs(s) < 0.1 ? 0 : (s > 0 ? s - 0.027 : s + 0.027) * 100
+function fmt(n) {
+  n = n || 0;
+  return n >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'K' : n >= 1000 ? (n / 1e3).toFixed(1) + 'K' : String(Math.round(n));
 }
-function mix(a, b, t) { return { r: a.r + (b.r - a.r) * t, g: a.g + (b.g - a.g) * t, b: a.b + (b.b - a.b) * t, a: 1 } }
-// a translucent color as it lands on an opaque one
-function over(c, bg) { var a = c.a === undefined ? 1 : c.a; return mix(bg, c, a) }
-// the color closest to `from` on the way to `to` that reaches |Lc| >= target on bg; `to` when nothing does
-function reach(from, to, bg, target) {
-  if (Math.abs(apca(from, bg)) >= target) return mix(from, from, 0)
-  if (Math.abs(apca(to, bg)) < target) return mix(to, to, 0)
-  var lo = 0, hi = 1
-  for (var i = 0; i < 24; i++) {
-    var m = (lo + hi) / 2
-    if (Math.abs(apca(mix(from, to, m), bg)) >= target) hi = m
-    else lo = m
+function count(n) { return String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+function ctxOf(n) { return n >= 1048576 ? Math.round(n / 1048576) + 'M' : n ? Math.round(n / 1024) + 'K' : '—'; }
+function gb(mib) { return Math.round(mib / 1024); }
+function mins(seconds) { return Math.max(1, Math.round(seconds / 60)); }
+function ago(when, now) {
+  var m = Math.round((now - new Date(when).getTime()) / 60000);
+  return !(m >= 1) ? 'Now' : m < 60 ? m + ' min ago' : m < 2880 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago';
+}
+function dayOf(iso) { return new Date(iso + 'T00:00:00Z'); }
+function isoDay(t) { return new Date(t).toISOString().slice(0, 10); }
+function shortDay(d) { return MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate(); }
+function monthOf(iso) { var d = dayOf(iso); return MONTHS[d.getUTCMonth()] + ' ' + d.getUTCFullYear(); }
+function parse(text) { try { return JSON.parse(text); } catch (e) { return null; } }
+// Whether version a is newer than b: numbers in them compare as numbers ("1.10" is newer than "1.9").
+function newer(a, b) {
+  var x = String(a).split(/(\d+)/), y = String(b).split(/(\d+)/);
+  for (var i = 0; i < Math.max(x.length, y.length); i++) {
+    var p = x[i] || '', q = y[i] || '';
+    if (p === q) continue;
+    if (/^\d+$/.test(p) && /^\d+$/.test(q)) return +p > +q;
+    return p > q;
   }
-  return mix(from, to, hi)
+  return false;
 }
-// The panel's tones, all measured on the card surface (the lighter of its two backgrounds, so the worst case):
-// ink is for what matters now (a model's name, the primary action, a choice made), value for what a label
-// names, label for every label, rule for lines and borders that are not text, alert for problems.
-// A theme whose foreground is too soft to lead is pushed toward white (or black, on a light theme) until it does.
-var LC = { ink: 90, value: 80, label: 60, rule: 15, alert: 60 }
-function tones(ink, bg, surface, urgent) {
-  var card = over(surface, bg), white = { r: 1, g: 1, b: 1 }, black = { r: 0, g: 0, b: 0 }
-  var far = Math.abs(apca(white, card)) > Math.abs(apca(black, card)) ? white : black
-  var top = reach(over(ink, bg), far, card, LC.ink)
-  return { ink: top, value: reach(card, top, card, LC.value), label: reach(card, top, card, LC.label),
-    rule: reach(card, top, card, LC.rule), alert: reach(urgent, top, card, LC.alert), alertRule: reach(urgent, top, card, LC.rule) }
+function hostOf(url) { return String(url || '').replace(/^https?:\/\//, '').replace(/[:/].*$/, ''); }
+
+// ---------------------------------------------------------------- what the panel remembers
+
+function fresh() {
+  return {
+    dev: -1,            // which machine is shown: -1 is this one, else an index into snap.devices
+    runOn: -1,          // which machine agents open on
+    nav: null,          // the screen opened on top of Home, or null
+    trail: [],          // where Close goes back to
+    sel: null,          // the recipe picked on Home
+    expanded: null, modelOpen: null, opened: 0, runOnName: null,
+    reach: '',          // why the app can't be asked: "" (it can), "key", "down"
+    service: false,     // whether the app is installed here as a user service that can be started
+    note: '', busy: false, command: '', logText: '',
+    period: 'days', span: 'all', usage: null, ends: null, peers: null, install: null, link: null,
+    asking: null, look: null, form: {}, cards: {}, moves: 0,
+    saved: null,        // the picture the app's settings file names, for before the app has answered
+  };
+}
+function withDefaults(ui) { return Object.assign(fresh(), ui || {}); }
+
+// ---------------------------------------------------------------- questions every screen asks of the snapshot
+
+function has(list, v) { return (list || []).indexOf(v) >= 0; }
+function find(list, test) { var hit = (list || []).filter(test); return hit.length ? hit[0] : null; }
+function flat(lists) { return [].concat.apply([], lists); }
+
+function D(s, ui) { return ui.dev === -1 ? s : (s.devices && s.devices[ui.dev] ? s.devices[ui.dev].state : null); }
+function here(s, ui) { return ui.dev === -1 || !s.devices[ui.dev] ? s.name : s.devices[ui.dev].name; }
+function newestFirst(a, b) { return (b.released || '') < (a.released || '') ? -1 : (b.released || '') > (a.released || '') ? 1 : 0; }
+function all(d) { return flat((d.groups || []).map(function(g) { return g.recipes || []; })).sort(newestFirst); }
+// What the registry holds for this machine's cards that the app will not start. Each says why (`why`).
+function others(d) { return flat((d.groups || []).map(function(g) { return g.blocked || []; })).sort(newestFirst); }
+// The registry's recipes for the machine, by setup, largest first: what it can start, then what it can't.
+function sections(d) {
+  var out = [];
+  (d.groups || []).forEach(function(g) {
+    var rows = function(pick) { return (g.recipes || []).filter(pick).sort(newestFirst).concat((g.blocked || []).filter(pick).sort(newestFirst)); };
+    if (!g.setups) { out.push({ label: g.name, rows: rows(function() { return true; }) }); return; }
+    g.setups.forEach(function(su) { out.push({ label: su.label, rows: rows(function(r) { return r.cards === su.cards && (r.machines || 1) === su.machines; }) }); });
+  });
+  return out.filter(function(x) { return x.rows.length; });
+}
+function model(d, id) { return find(all(d), function(r) { return r.id === id; }) || find(others(d), function(r) { return r.id === id; }); }
+function group(d) { return (d.groups || []).slice().sort(function(a, b) { return b.recipes.length - a.recipes.length; })[0] || null; }
+var TIERS = [['fastest', 'Fast'], ['balanced', 'Balanced'], ['smartest', 'Smart']];
+function picks(d) {
+  var g = group(d), seen = {}, out = [];
+  if (!g || !g.tiers) return out;
+  TIERS.forEach(function(t) {
+    var r = g.tiers[t[0]];
+    if (r && !seen[r.id]) { seen[r.id] = true; out.push(Object.assign({}, r, { tier: t[1] })); }
+  });
+  return out;
+}
+// The one model Home is about: one you started, else one found running on the machine, else one that failed.
+function run(d) {
+  var runs = d.runs || [];
+  return find(runs, function(r) { return !r.external && r.phase !== 'failed'; }) || find(runs, function(r) { return r.external; }) || runs[0] || null;
+}
+// Whether a run's model writes text. One that makes something else (an image model) belongs to an extension. A copy
+// of the app from before extensions names no kind: every model it runs writes text.
+function isText(r) { return ((r && r.kind) || 'text') === 'text'; }
+// What the app does beyond text models, as far as this machine has added it. An older app has none.
+function added(d) { return ((d && d.extensions) || []).filter(function(x) { return x && x.added; }); }
+function extFor(d, kind) { return find(added(d), function(x) { return has(x.kinds, kind); }); }
+// What is running, else what you picked, else the last-started or recommended pick if it is one of the three, else Balanced.
+function chosen(d, ui) {
+  var list = all(d), three = picks(d), r = run(d), g = group(d), id = r && r.recipe ? r.recipe : null;
+  var listed = function(x) { return list.some(function(y) { return y.id === x; }); };
+  var tiered = function(x) { return three.some(function(y) { return y.id === x; }); };
+  if (!id && ui.sel && listed(ui.sel)) id = ui.sel;
+  if (!id) id = [d.last, g && g.recommended].filter(tiered)[0];
+  if (!id) id = (find(three, function(x) { return x.tier === 'Balanced'; }) || three[0] || list[0] || {}).id;
+  return find(list, function(x) { return x.id === id; });
+}
+// Whether the machine has the free GPUs the chosen model needs.
+function hasRoom(d, c) {
+  var g = c && find(d.groups, function(x) { return x.recipes.some(function(r) { return r.id === c.id; }); });
+  return !!g && g.gpus.filter(function(i) { return has(d.free, i); }).length >= (c.cards || 1);
+}
+function homeCfg(s) { return s.home || { order: ['hands', 'models', 'stats', 'usage', 'gpus'], on: ['hands', 'models', 'stats'] }; }
+// The blocks Home shows, in order. The GPUs join them while they are the reason nothing can start.
+function homeBlocks(s, d, ui) {
+  var cfg = homeCfg(s), list = cfg.order.filter(function(k) { return has(cfg.on, k); }), c = chosen(d, ui);
+  return !has(list, 'gpus') && !run(d) && c && !hasRoom(d, c) ? list.concat(['gpus']) : list;
+}
+// Where an agent runs: this computer by default, or any connected machine that is online.
+function runHosts(s) {
+  return [{ i: -1, name: s.name, local: true, state: s }].concat((s.devices || []).filter(function(d) { return d.online && d.state; }).map(function(d) { return { i: d.i, name: d.name, local: false, state: d.state }; }));
+}
+function runHost(s, ui) {
+  var d = ui.runOn !== -1 && s.devices && s.devices[ui.runOn];
+  return d && d.online && d.state ? { i: d.i, name: d.name, local: false, state: d.state } : { i: -1, name: s.name || '', local: true, state: s };
+}
+function agentName(s, ui) { var h = runHost(s, ui).state, a = find(h.agents, function(x) { return x.id === h.agent && x.installed; }); return a ? a.name : ''; }
+function outdated(host) { return (host.agents || []).filter(function(a) { return a.installed && a.version && a.latest && newer(a.latest, a.version) && !(a.job && a.job.phase === 'running'); }); }
+function scoped(ui, path) { return ui.dev === -1 ? path : 'devices/' + ui.dev + '/' + path; }
+function agentScoped(s, ui, path) { var h = runHost(s, ui); return h.local ? path : 'devices/' + h.i + '/' + path; }
+function cardKey(ui, id) { return ui.dev + ' ' + id; }
+// The picture and its tone are two settings; older versions saved one value meaning the fresco in that tone.
+function bgOf(s) {
+  var saved = (s && s.background) || 'clouds', legacy = { gray: ['fresco', 'gray'], color: ['fresco', 'color'] }[saved];
+  var choice = legacy ? legacy[0] : saved, tone = legacy ? legacy[1] : choice === 'fresco' ? 'gray' : 'color';
+  var own = s ? s.pictureId || (s.picture ? 'legacy' : null) : null;
+  if (choice === 'own' && !own) choice = 'clouds';
+  return { choice: choice, tone: (s && s.tone) || tone, own: choice === 'own' ? own : null, at: s ? s.picture || 0 : 0 };
+}
+// The same choice as the app's settings file (~/.local-ai/config.json) holds it, shaped as a snapshot holds it. The
+// panel has it before the app answers and while the app is stopped, so it never draws the sky first and your picture after.
+function savedBg(c) {
+  if (!c || typeof c.background !== 'string') return null;
+  var p = c.picture && typeof c.picture === 'object' ? c.picture : null;
+  return { background: c.background, tone: typeof c.tone === 'string' ? c.tone : '', pictureId: p ? String(p.id || 'legacy') : null, picture: p ? Number(p.at) || 1 : null };
 }
 
-// the bar mark: failed, busy, ready or idle
-function mark(s) {
-  var d = (s && s.deployments) || []
-  if (d.some(function(x) { return x.state === "error" })) return "failed"
-  if (d.some(working)) return "busy"
-  return d.some(function(x) { return x.state === "ready" }) ? "ready" : ""
-}
-
-// a recipe's facts as chips (an icon name and a short text): its format, context, download size and the RAM it
-// takes besides the card; a format's detail in parentheses is left to the registry
-function fmt(f) { return (f || "").replace(/ · /g, " ").replace(/ \(.*\)$/, "") }
-function ram(r) { return r.needs && r.needs.host_ram_gb ? Math.ceil(r.needs.host_ram_gb) + " GB RAM" : "" }
-function spec(r) {
-  return [r.format ? { text: fmt(r.format) } : null, r.ctx ? { icon: "context", text: ctx(r.ctx) } : null, r.sizeGb ? { icon: "weights", text: gb(r.sizeGb) } : null,
-    ram(r) ? { icon: "memory", text: ram(r) } : null].filter(Boolean)
-}
-var SUPPORTED = "url|https://local.sybilsolutions.ai/hardware/"
-
-// A model that stopped by itself: its row, framed, with run again (while its cards are still here) and dismiss, its
-// reason under it, and, opened, its log and its page. Dismissing clears the failed mark it raises.
-function stopped(s, ui) {
-  return [].concat.apply([], (s.deployments || []).filter(function(d) { return d.state === "error" }).map(function(d) {
-    var here = d.keys.every(function(k) { return find(s.gpus || [], "key", k) })
-    // a recipe this version no longer offers cannot start again: dismiss only, and its download is listed below
-    var row = { type: "slot", label: d.name, toggle: "pick|lost:" + d.id, open: ui.open === "lost:" + d.id, crashed: true,
-      hint: d.offered === false ? "no longer offered" : "stopped",
-      run: here && d.offered !== false ? { label: "run again ›", action: "again|" + d.id + "|" + d.keys.join(",") } : null, dismiss: "stop|" + d.id }
-    var rows = [row, { type: "error", label: d.error || "stopped" }]
-    if (row.open) rows.push({ type: "links", note: "", items: [{ label: "View logs", action: "log" }, { label: "Details ›", action: "more|" + d.id }] })
-    return rows
-  }))
-}
-
-// What the panel says and offers for each readiness state the backend reports (lib/access.sh). A state with no button
-// clears by itself and says so; a state this table has never heard of does the same, so none is a dead end.
-var READINESS = {
-  "needs-setup": { note: "Once per machine: Docker access for your account (Omarchy's Sudoless Docker) and, on NVIDIA, the container toolkit. A terminal opens; Omarchy asks for your password.",
-    action: "setup" },
-  "docker-down": { note: "Docker is not ready. Local AI checks again by itself." },
-  unsupported: { note: "This Omarchy is too old for Local AI. It checks again by itself once Omarchy is updated." },
-  // only root can delete them, so the page that says how is the way out; the banner above says why
-  "legacy-polkit": { note: "Nothing starts until those files are gone. Local AI checks again by itself, and this clears once they are." }
-}
-var LEGACY_POLKIT = "https://github.com/0xSero/omarchy-local-ai/blob/main/docs/legacy-polkit.md"
-function notReadyView(s, ui) {
-  var r = s.readiness, t = READINESS[r.state] || { note: "Local AI is not ready. It checks again by itself." }
-  var rows = [activity(s, ui), { type: "sec", label: "SETUP" }, { type: "links", note: t.note, items: [] }]
-  // polkit files 6.0-6.4 left give programs of the account that set it up root: a red banner, with no way to dismiss it, until
-  // they are gone; its message carries the same page, so it is not repeated
-  if (r.state === "legacy-polkit") rows.unshift({ type: "banner", alert: true, action: "url|" + LEGACY_POLKIT, actionLabel: "How to remove them",
-    text: "An earlier Local AI (6.0\u20136.4) left polkit files that let programs on this machine get root without a password. Remove them before using Local AI." })
-  else if (r.message) rows.push({ type: "links", note: r.message, items: [] })
-  if (t.action) rows.push({ type: "acts", items: [{ label: "Set up Local AI", action: t.action, primary: true }] })
-  return { title: "LOCAL AI", version: s.version, rows: rows }
-}
-
-// home: your lifetime (once there is one), running models as cards (ready, then starting or stopping), then the
-// available GPUs as rows: free ones, then groups of free cards, then crashed ones to run again or dismiss (a crash on
-// a card no row shows is a row of its own). A GPU already running a model is not listed again; the rest are one
-// "all GPUs" away.
-function homeView(s, ui) {
-  if (!s.gpus) return { title: "LOCAL AI", rows: [] }
-  if (((s.readiness || {}).state || "ready") !== "ready") {
-    // setup first, but a model that is already running stays reachable to open, stop or dismiss
-    var nr = notReadyView(s, ui)
-    ;(s.deployments || []).forEach(function(d) { nr.rows.push(card(s, d)) })
-    return nr
+// Which screen the snapshot calls for. The first rule that matches wins.
+function resolve(s, ui, now) {
+  if (ui.reach === 'key') return 'key';
+  if (!s || !s.runs) return ui.reach === 'down' ? 'notrunning' : 'boot';
+  if (ui.dev !== -1 && (!s.devices[ui.dev] || !s.devices[ui.dev].online || !D(s, ui))) return 'unreachable';
+  if (s.app && s.app.phase === 'installing') return 'app-updating';
+  var d = D(s, ui), r = run(d);
+  if (r) {
+    var late = r.phase === 'starting' && r.expected && (now - r.since) / 1000 > r.expected * 1.5;
+    return { weights: 'dl', ready: ui.opened === r.id && isText(r) ? 'opened' : 'awake', unresponsive: 'noreply', stopping: 'sleeping', failed: 'failed' }[r.phase] || (late ? 'slow' : 'waking');
   }
-  if (!(s.kinds || []).length && !(s.deployments || []).length) return soonView(s, ui)
-  if (ui.view === "models") return { title: "LOCAL AI", version: s.version, rows: [tabs(ui)].concat(modelsTab(s, ui)) }
-  var rows = [tabs(ui), activity(s, ui)]
-  ;(s.deployments || []).filter(function(d) { return d.state === "ready" })
-    .concat((s.deployments || []).filter(function(d) { return working(d) })).forEach(function(d) { rows.push(card(s, d)) })
-  // a model that stopped, to run again or dismiss
-  rows = rows.concat(stopped(s, ui))
-  rows = rows.concat(pinned(s, ui))
-  rows = rows.concat(unoffered(s))
-  rows.push({ type: "sec", label: "THIS MACHINE" })
-  // every GPU and what has it, so a taken one is plain before Start is pressed: free, running a model of ours, or taken
-  // by something else (in the alert colour); each opens the hardware page
-  var cards = s.gpus.filter(function(g) { return g.backend !== "cpu" })
-  cards.forEach(function(g) {
-    var h = holder(s, g)
-    rows.push({ type: "field", logo: vendor(g), label: g.name, value: h ? h.text : "free", warn: !!h && !h.ours, strong: !!h && h.ours, action: "gpus" })
-  })
-  if (!cards.length) rows.push({ type: "field", icon: "gpu", label: "hardware", value: String(s.gpus.length), action: "gpus" })
-  if (s.host && s.host.ramGb) rows.push({ type: "field", icon: "memory", label: "RAM", value: Math.floor(s.host.freeRamGb) + " / " + Math.floor(s.host.ramGb) + " GB free" })
-  rows.push({ type: "field", icon: "agent", label: "Agents", value: String((s.agents || []).length), action: "agents" })
-  rows.push({ type: "field", icon: "settings", label: "Settings", value: "", action: "settings" })
-  // a stale NVIDIA device list (a card taken out, a driver update) stops starts on NVIDIA cards: setup rewrites it
-  if (s.cdi && s.gpus.some(function(g) { return g.backend === "nvidia" }))
-    rows.push({ type: "banner", alert: true, text: "NVIDIA device list is out of date (" + s.cdi.why + ")", action: "setup", actionLabel: "Fix" })
-  return { title: "LOCAL AI", version: s.version, rows: rows }
+  var docker = d.docker || { ok: true };
+  if (!docker.ok && (d.gpus || []).length && d.needsDocker !== false) return /not installed/.test(docker.error || '') ? 'needsdocker' : /permission denied/.test(docker.error || '') ? 'dockerdenied' : 'dockeroff';
+  if (!(d.gpus || []).length) return 'nogpu';
+  if (!chosen(d, ui)) return (d.catalog || {}).count ? 'nothing' : 'nocatalog';
+  return 'off';
 }
 
-// Two tabs: home (your activity, what runs, your pinned models) and models (every model, to find, download, pin)
-function tabs(ui) {
-  return { type: "tabs", items: [{ label: "home", on: ui.view !== "models", action: "home" }, { label: "models", on: ui.view === "models", action: "models" }] }
-}
+// ---------------------------------------------------------------- rows
 
-// a card's name short enough for a table cell: RTX 3090, B70, CPU
-function short(name) {
-  return /cpu/i.test(name) ? "CPU" : (name || "").replace(/^(NVIDIA |GeForce |Intel |AMD |Arc Pro |Arc |Radeon Pro |Radeon )+/, "")
-}
-// a format short enough for a table cell: EXL3 3 bpw
-function brief(f) { return fmt(f).split(",")[0] }
+function btn(label, action, kind, more) { return Object.assign({ t: 'btn', label: label, action: action || '', kind: kind || '' }, more || {}); }
+function word(text) { return { t: 'word', text: text }; }
+function line(text) { return { t: 'line', text: text }; }
+function note(text) { return { t: 'note', text: text }; }
+function head(text) { return { t: 'head', text: text }; }
+function label(text, grouped) { return { t: 'label', text: text, group: !!grouped }; }
+function box(text, more) { return Object.assign({ t: 'box', text: text }, more || {}); }
+function kv(rows, small) { return { t: 'kv', rows: rows, small: !!small }; }
+function link(text, action) { return { t: 'link', label: text, action: action }; }
+function navRow(name, to) { return { t: 'row', name: name, plain: true, chevron: true, action: 'go|' + to }; }
+function row(more) { return Object.assign({ t: 'row' }, more); }
+function field(name, text, ui, more) { return Object.assign({ t: 'field', name: name, label: text, value: ui.form[name] || '' }, more || {}); }
+function seg(kind, choices, on, action) { return { t: 'seg', kind: kind, choices: choices, on: on, action: action }; }
+var SP = { t: 'sp' };
 
-// Every model this machine can run, whatever card it lands on: one entry per recipe of each kind of hardware here,
-// on one card or across a group of them (when the machine has that many). Each says where it runs, whether it runs
-// now, whether it fits the machine (RAM, disk, NVMe), whether its cards are free, and whether it is pinned.
-// what has the cards of a kind that are not free, for a model that cannot start: "RTX 3090 taken by ollama"
-function takenBy(s, kd) {
-  return kd.keys.filter(function(k) { return kd.free.indexOf(k) < 0 }).map(function(k) {
-    var g = find(s.gpus || [], "key", k), h = g && holder(s, g)
-    return h ? short(g.name) + " " + h.text : ""
-  }).filter(Boolean).slice(0, 2).join(", ")
+// The line under the chosen model when nothing runs: why it can't start, what starting it costs, or that it is ready.
+function offLine(d, c) {
+  var g = group(d);
+  return !hasRoom(d, c) ? 'The GPUs are in use by another program' : !c.ready ? (c.sizeGb ? Math.round(c.sizeGb) + ' GB' : 'Model') + ' to download'
+    : g && g.untested ? 'Made for ' + g.untested + ' · untested here' : c.loadS ? 'Starts in about ' + mins(c.loadS) + ' min' : 'Ready to start';
 }
-function catalog(s) {
-  var out = [], pins = s.pins || []
-  // two recipes that would read the same (a model, its format, its card) are told apart by what differs: the
-  // detail their format carries, e.g. "55 GB RAM" against "experts in RAM"
-  ;(s.kinds || []).forEach(function(kd, at) {
-    var g = find(s.gpus || [], "key", kd.keys[0]), hw = g ? g.name : kd.hw
-    var rec = {}, first = best(kd.models)
-    if (first) rec[first.id] = 1
-    ;(kd.groups || []).forEach(function(gr) { if (fits(gr) && kd.keys.length >= gr.cards && !rec["n" + gr.cards]) rec["n" + gr.cards] = rec[gr.id] = 1 })
-    kd.models.concat(kd.groups || []).forEach(function(r, i) {
-      var n = r.cards || 1, short_ = kd.keys.length < n
-      var d = (s.deployments || []).filter(function(x) { return x.id === r.id || x.id.indexOf(r.id + "--") === 0 })[0]
-      // a setup across more cards than the machine has is listed as too big, saying how many it takes
-      out.push({ id: r.id, name: r.name, family: r.family, format: r.format, engine: r.engine || "", ctx: r.ctx, size: r.sizeGb, needs: r.needs || {}, hw: hw, n: n, d: d || null,
-        fits: fits(r) && !short_, unfit: short_ ? "needs " + n + " × " + hw + ", this machine has " + kd.keys.length : r.unfit || "",
-        downloaded: !!r.downloaded, dl: find(s.downloads || [], "id", r.id), reported: !!r.reported, aa: r.aa != null ? r.aa : null,
-        free: kd.free.length >= n, pin: pins.indexOf(r.id), rec: !!rec[r.id], at: at * 1000 + i, takenBy: kd.free.length >= n ? "" : takenBy(s, kd),
-        on: (n > 1 ? n + "× " : "") + short(hw),
-        run: kd.free.length >= n && !short_ ? "run|" + r.id + "|" + kd.free.slice(0, n).join(",") : "",
-        action: d ? "more|" + d.id : short_ ? "" : n > 1 ? "group|" + kd.hw + "|" + n + "|" + r.id : "kind|" + kd.hw + "|" + (kd.free[0] || kd.keys[0]) + "|" + r.id })
-    })
-  })
-  out.forEach(function(c) {
-    var twin = out.some(function(o) { return o !== c && o.name === c.name && o.on === c.on && brief(o.format) === brief(c.format) })
-    var detail = ((c.format || "").match(/\(([^,)]+)/) || [])[1]
-    if (twin) c.variant = detail || (c.needs.host_ram_gb ? Math.ceil(c.needs.host_ram_gb) + " GB RAM" : brief(c.format))
-  })
-  return out
+function runLine(c, r, isOpen) {
+  var h = runHost(c.s, c.ui);
+  return isOpen ? (agentName(c.s, c.ui) || 'Agent') + ' is open' + (h.local ? '' : ' on ' + h.name) : r.byStudio ? 'Running · started by Local Studio' : r.external ? 'Running · started outside Local AI' : 'Running';
 }
-function matches(c, q) {
-  var hay = [c.name, c.family, brief(c.format), c.on, c.hw].join(" ").toLowerCase()
-  return q.split(/\s+/).every(function(w) { return hay.indexOf(w) >= 0 })
+// "Sep 2026 · vLLM · 256K"
+function meta(r) { return [r.released && monthOf(r.released), r.engine, ctxOf(r.ctx)].filter(Boolean).join(' · '); }
+// What a model can do: [icon, name, the value or true].
+function capsOf(r) {
+  return [['vision', 'Vision', r.vision], ['think', 'Thinking', r.think], ['tools', 'Tool calls', r.tools], ['kv', 'KV cache', r.kv], ['gpu', 'GPUs', r.cards > 1 && r.cards]]
+    .filter(function(x) { return x[2]; }).map(function(x) { return { icon: x[0], name: x[0] === 'gpu' ? x[2] + ' GPUs' : x[2] === true ? x[1] : x[1] + ' ' + x[2], n: x[0] === 'gpu' ? String(x[2]) : '' }; });
 }
-// one model as a table row: a dot when it runs, its name, format and hardware; dim when it cannot start now. Full
-// screen adds its engine, context, download and the RAM and NVMe it needs besides its cards.
-function trow(c, wide) {
-  // the Artificial Analysis index, whole: a rank to compare, not a measurement to read
-  var aa = c.aa != null ? String(Math.round(c.aa)) : "–"
-  var cells = [c.name, aa, c.variant || brief(c.format), c.on]
-  if (wide) cells = [c.name, aa, c.variant || brief(c.format), c.engine || "–", c.on, c.ctx ? ctx(c.ctx) : "–", c.size ? gb(c.size) : "–",
-    c.needs.host_ram_gb ? Math.ceil(c.needs.host_ram_gb) + " GB" : "–", c.needs.fast_storage === "nvme" ? "yes" : "–"]
-  // the mark before the name: running, downloading, downloaded
-  var mark = c.d ? "●" : c.dl && c.dl.state === "download" ? "↓" : ""
-  return { type: "trow", family: c.family || "", live: !!c.d, mark: mark, dim: !c.d && (!c.fits || !c.free), cells: cells, action: c.action }
+function facts(r) {
+  var sp = r.speed || {};
+  return [['Intelligence', r.smart == null ? '—' : String(Math.round(r.smart))], ['C1 speed', sp.c1 ? Math.round(sp.c1) + ' tok/s' + (sp.legacy ? ', from an older test' : '') : '—'], ['Context', ctxOf(r.ctx)],
+    ['Engine', r.engine || '—'], ['KV cache', r.kv || '—'], ['Download', r.sizeGb ? Math.round(r.sizeGb) + ' GB' : '—']];
 }
-// a table of models; on the models tab each row opens in place to manage it. Its rows, an opened row's actions
-// included, sit on one raised surface with a border: the first row draws its top, the last its bottom
-function table(list, wide, ui) {
-  var rows = [{ type: "thead", cells: wide ? ["MODEL", "AA", "FORMAT", "ENGINE", "ON", "CONTEXT", "DOWNLOAD", "RAM", "NVMe"] : ["MODEL", "AA", "FORMAT", "ON"] }]
-  list.forEach(function(c) {
-    var r = trow(c, wide)
-    if (ui) {
-      r.action = "pick|m:" + c.id
-      r.open = ui.open === "m:" + c.id
-      r.drop = true
-    } else r.go = !!r.action
-    rows.push(r)
-    if (r.open) rows.push(manage(c))
-  })
-  rows.forEach(function(r) { r.framed = true })
-  rows[0].first = true
-  rows[rows.length - 1].last = true
-  return rows
+// Usage is very uneven, so shades are quantiles of the active periods rather than a straight scale.
+function levels(values) {
+  var on = values.filter(Boolean).sort(function(x, y) { return x - y; });
+  var cuts = [0.25, 0.5, 0.75, 0.9].map(function(q) { return on[Math.floor(q * on.length)]; });
+  return function(v) { return v ? 1 + cuts.filter(function(x) { return v >= x; }).length : 0; };
 }
-// what a model is doing, in one line
-function state(c) {
-  if (c.d) return c.d.state === "ready" ? "running on " + c.on : c.d.state === "error" ? "stopped: " + (c.d.error || "the engine stopped") : (c.d.detail || c.d.state)
-  if (c.dl) return c.dl.state === "error" ? "download failed: " + (c.dl.error || "try again") : "downloading · " + (c.dl.detail || "") + (c.dl.percent > 0 ? " · " + c.dl.percent + "%" : "")
-  if (!c.fits) return c.unfit
-  return (c.downloaded ? "downloaded" : "not downloaded · " + (c.size ? gb(c.size) : "")) + (c.free ? "" : " · " + (c.takenBy || "its GPU is taken"))
-    + (c.reported ? " · reported by its publisher, not yet run by the lab" : "")
-}
-// a model's row opened on the models tab: its state, then Start or Open and Stop, Download, Cancel or Remove, Pin
-function manage(c) {
-  var items = []
-  if (c.d && c.d.state === "ready") items.push({ label: "Open ›", action: "open|" + c.d.id, primary: true }, { label: "Stop", action: stop(c.d), danger: true })
-  else if (c.d) items.push({ label: "Stop", action: stop(c.d), danger: true })
-  else if (c.fits && c.free && c.run) items.push({ label: "Start ›", action: c.run, primary: true })
-  if (!c.d) {
-    if (c.dl && c.dl.state === "download") items.push({ label: "Cancel download", action: "download|" + c.id + "|off" })
-    else if (c.downloaded) items.push({ label: "Remove download", action: "forget|" + c.id, danger: true })
-    else if (c.fits) items.push({ label: c.dl ? "Download again" : "Download", action: "download|" + c.id })
-  }
-  // a model on this machine is on home already; one that is not can be pinned there to try later
-  if (!c.d && !c.dl && !c.downloaded) items.push({ label: c.pin >= 0 ? "Unpin" : "Pin to home", action: "pin|" + c.id + (c.pin >= 0 ? "|off" : "") })
-  items.push({ label: "Details ›", action: c.action })
-  return { type: "links", note: state(c), items: items.filter(function(x) { return x.action !== undefined }) }
-}
-// home's models: the ones you pinned (running or downloading one pins it), else the recommended ones
-function pinned(s, ui) {
-  // your models: what is on this machine (running, downloading, downloaded), then those you pinned to try; until
-  // there are any, the recommended ones
-  var all = catalog(s), here = function(c) { return c.d || c.dl || c.downloaded }
-  var mine = all.filter(here).sort(function(a, b) { return (!!b.d - !!a.d) || ((b.aa || 0) - (a.aa || 0)) || a.at - b.at })
-    .concat(all.filter(function(c) { return !here(c) && c.pin >= 0 }).sort(function(a, b) { return a.pin - b.pin }))
-  var top = mine.length ? mine : all.filter(function(c) { return c.rec && c.fits })
-  return [{ type: "sec", label: mine.length ? "YOUR MODELS" : "RECOMMENDED" }].concat(top.length ? table(top, ui.wide)
-    : [{ type: "links", note: "Nothing fits this machine yet; the models tab says what each one needs.", items: [{ label: "Models ›", action: "models" }] }])
-}
-// What a recipe this version no longer offers left behind (an update withdrew it): each folder with its size and
-// Remove, and each download that will not finish with Remove, so an update never strands gigabytes
-function unoffered(s) {
-  var u = s.unoffered || {}, f = u.folders || [], d = u.downloads || [], rows = []
-  if (!f.length && !d.length) return rows
-  rows.push({ type: "sec", label: "NO LONGER OFFERED" })
-  f.forEach(function(x) {
-    rows.push({ type: "field", icon: "weights", label: x.folder, value: gb(x.gb) })
-    rows.push({ type: "links", items: [{ label: "Remove", action: "discard|" + x.folder }] })
-  })
-  d.forEach(function(x) {
-    rows.push({ type: "field", icon: "down", label: x.id, value: "download stopped" })
-    rows.push({ type: "links", items: [{ label: "Remove", action: "download|" + x.id + "|off" }] })
-  })
-  return rows
-}
-// the models tab: a search line (type anywhere), then the matches, or what you have downloaded, every other model
-// that fits, and those this machine is too small for; each row opens in place to start, download, remove or pin it
-function modelsTab(s, ui) {
-  var all = catalog(s), q = (ui.query || "").trim().toLowerCase(), ok = all.filter(function(c) { return c.fits })
-  var rows = [{ type: "search", query: ui.query || "", hint: "type to search " + all.length + (all.length === 1 ? " model" : " models") }]
-  if (q) {
-    var hit = all.filter(function(c) { return matches(c, q) }).sort(function(a, b) { return (b.fits - a.fits) || a.at - b.at })
-    rows.push({ type: "sec", label: "MATCHES" })
-    return rows.concat(hit.length ? table(hit, ui.wide, ui) : [{ type: "links", note: "No model here matches \u201c" + ui.query.trim() + "\u201d. New ones arrive with Local AI updates.", items: [] }])
-  }
-  // the smartest first, by the Artificial Analysis Intelligence Index; models AA does not list after, in registry order
-  var byAA = function(a, b) { return ((b.aa != null) - (a.aa != null)) || (b.aa || 0) - (a.aa || 0) || a.at - b.at }
-  var have = all.filter(function(c) { return c.d || c.dl || c.downloaded }).sort(byAA), rest = ok.filter(function(c) { return have.indexOf(c) < 0 }).sort(byAA)
-  var big = all.filter(function(c) { return !c.fits && have.indexOf(c) < 0 })
-  if (have.length) rows = rows.concat([{ type: "sec", label: "ON THIS MACHINE" }], table(have, ui.wide, ui))
-  if (rest.length) rows = rows.concat([{ type: "sec", label: have.length ? "MORE THAT FIT" : "FITS THIS MACHINE" }], table(rest, ui.wide, ui))
-  if (big.length) {
-    rows.push({ type: "field", label: "too big for this machine", value: String(big.length), drop: true, open: ui.big, action: "big" })
-    if (ui.big) rows = rows.concat(table(big, ui.wide, ui))
-  }
-  if (s.catalog && s.catalog.commit) rows.push({ type: "banner", text: "models from the registry at " + s.catalog.commit.slice(0, 8) + (s.catalog.at ? " · checked " + ago(Date.parse(s.catalog.at) / 1000) : "") })
-  return rows
-}
+function tokensOf(x) { return Object.keys(x.models || {}).reduce(function(n, k) { return n + x.models[k]; }, 0); }
 
-// Your lifetime as an activity grid: a column a week, a row a weekday, each day shaded in four steps by its tokens
-// against your busiest day (days still to come are blank), the months under their first week, the totals above.
-// Every home screen has it, empty before the first request: at least WEEKS weeks, ending this week.
-var WEEKS = 20
-var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-function activity(s, ui) {
-  var life = s.life || {}, days = (life.days || []).slice(0, Math.max(0, (life.today || 0) + 1)), months = [], last = -1, first
-  if (life.start && days.length) first = new Date(life.start * 1000)
-  else {
-    // nothing used yet: this week, Sunday to today
-    var now = new Date()
-    first = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay())
-    days = []
-    for (var i = 0; i <= now.getDay(); i++) days.push(0)
-  }
-  // fewer weeks than the grid holds: empty weeks before the first
-  // full screen has room for a year
-  var pad = Math.max(0, ((ui || {}).wide ? 53 : WEEKS) - Math.ceil(days.length / 7)) * 7
-  first.setDate(first.getDate() - pad)
-  for (var p = 0; p < pad; p++) days.unshift(0)
-  var top = Math.max.apply(null, days.concat([1]))
-  // a week on the calendar, not 7 × 86400 s: the week a daylight-saving change ends is an hour longer
-  for (var c = 0; c * 7 < days.length; c++) {
-    var w = new Date(first.getTime())
-    w.setDate(w.getDate() + c * 7)
-    var m = w.getMonth()
-    if (m !== last) months.push({ col: c, label: MONTHS[m] })
-    last = m
-  }
-  // the first, partial month keeps its name unless the next one would crowd it
-  if (months.length > 1 && months[1].col < 3) months.shift()
-  return { type: "life", tokens: k(s.total) + " tokens", requests: k(life.requests) + (life.requests === 1 ? " request" : " requests"),
-    since: life.since && life.requests > 0 ? "since " + life.since : "nothing run yet", months: months,
-    cells: days.map(function(v, i) { return v > 0 ? Math.ceil(v / top * 4) : 0 }),
-    // what a hovered day says: its date and its tokens
-    labels: days.map(function(v, i) {
-      var d = new Date(first.getTime())
-      d.setDate(d.getDate() + i)
-      return DAYS[d.getDay()] + " " + MONTHS[d.getMonth()] + " " + d.getDate() + "  " + (v > 0 ? k(v) + " tokens" : "no tokens")
-    }) }
+function stats(c, r) {
+  var st = r.stats || {};
+  return { t: 'stats', cells: [{ label: 'Decode tok/s', value: fmt(st.tps), live: true }, { label: st.ppsEst ? 'Prefill tok/s (est.)' : 'Prefill tok/s', value: fmt(st.pps) },
+    { label: 'Session tokens', value: fmt(st.used) }, { label: 'Lifetime tokens', value: fmt((c.d.usage || {}).all), action: 'go|usage' }] };
 }
-
-// A running model's card: its all-time token line, its name and cards, and Open, More and Stop (Stop and More while
-// it starts)
-function card(s, d) {
-  var all = (d.session || {}).all || {}
-  var cards = (s.gpus || []).filter(function(g) { return d.keys.indexOf(g.key) >= 0 })
-  // a card that does not report its memory in use (Intel) shows only how much it has
-  var known = cards.every(function(g) { return g.usedMiB != null })
-  var used = cards.reduce(function(a, g) { return a + (g.usedMiB || 0) / 1024 }, 0)
-  var total = cards.reduce(function(a, g) { return a + (g.vramGb || 0) }, 0)
-  var r = { type: "run", name: d.name, family: d.family, line: all.line || [], more: "more|" + d.id,
-    gpu: (cards.length > 1 ? cards.length + " × " : "") + (cards[0] ? cards[0].name : "GPU"),
-    mem: total && !working(d) ? (known ? Math.round(used) + " / " : "") + total + " GB" : "" }
-  if (d.state === "ready") {
-    r.chips = [all.decode ? { icon: "speed", text: all.decode + " tok/s" } : null, { icon: "tokens", text: k(all.tokens) }].filter(Boolean)
-    r.primary = { label: "Open " + d.agent, action: "open|" + d.id }
-    r.stop = stop(d)
-  } else {
-    r.progress = d.percent > 0 && d.state !== "stopping" ? d.percent : -1
-    r.sub = (d.detail || d.state) + (r.progress >= 0 && d.state !== "download" ? " · " + d.percent + "%" : "")
-    r.primary = { label: "Stop model", action: stop(d), quiet: true }
-  }
-  return r
+// The Home widget: the last twelve weeks. Pressing it opens Usage.
+function miniUsage(c) {
+  var u = c.d.usage || { all: 0, days: [] }, known = {}, vals = [];
+  (u.days || []).forEach(function(x) { known[x.d] = x.v; vals.push(x.v); });
+  var level = levels(vals), cells = [];
+  for (var i = 0; i < 84; i++) cells.push(level(known[isoDay(c.now - (83 - i) * DAY)] || 0));
+  return { t: 'usage', total: fmt(u.all) + ' served', cells: cells, action: 'go|usage' };
 }
+// Memory in use on each GPU. A GPU that reports no memory of its own shows a dash.
+function gpuBars(c) {
+  return { t: 'gpus', rows: (c.d.gpus || []).map(function(g) {
+    return { label: 'GPU ' + g.index, frac: g.total ? Math.min(1, (g.busy && g.used == null ? g.total : g.used || 0) / g.total) : 0,
+      value: !g.total ? '—' : g.used == null ? gb(g.total) + ' GB' + (g.busy ? ', in use' : '') : gb(g.used) + ' of ' + gb(g.total) + ' GB' };
+  }) };
+}
+function pickRow(c, r) {
+  var open = c.ui.expanded === r.id;
+  return { t: 'pick', id: r.id, name: r.name, tier: r.tier || '', on: r.id === c.chosen.id, open: open, caps: open ? capsOf(r) : [], rows: open ? facts(r) : [], edit: open && !r.host };
+}
+function startButton(c) { return btn(c.chosen.ready ? 'Run' : 'Download', 'start', 'go', { disabled: !hasRoom(c.d, c.chosen) }); }
+function openButtons(c) {
+  var name = agentName(c.s, c.ui);
+  return { t: 'two', label: name ? 'Open ' + name : 'Choose an agent', action: name ? 'open' : 'go|chooser', side: 'go|chooser', sideLabel: 'Choose an agent' };
+}
+// What a running model is for. A text model opens an agent. A model of another kind is never offered to one: it
+// opens its extension's page, in the app's own window. Without the extension there is nothing to open it with.
+function useButtons(c, r) {
+  if (isText(r)) return [openButtons(c)];
+  var x = extFor(c.d, r.kind);
+  return x && x.home && x.home.button ? [btn(x.home.button, 'app|' + (x.home.opens || ''), 'go')] : [];
+}
+// A model Local Studio started is stopped by asking Local Studio; any other that Local AI did not start is left alone.
+function stopButton(r) { return !r.external || r.byStudio ? [btn('Stop', 'stop', 'neg')] : []; }
 
-// The hardware: the machine in figures first (cards, their memory, what runs, RAM, CPU threads, disk), then every
-// card with its maker, memory in use, temperature and what is on it; a running one opens its model, a free one the
-// models for it; then the CPU and the crashed models to run again or dismiss
-function gpusView(s, ui) {
-  var cards = (s.gpus || []).filter(function(g) { return g.backend !== "cpu" }), h = s.host || {}
-  var vram = cards.reduce(function(a, g) { return a + (g.vramGb || 0) }, 0)
-  var known = cards.filter(function(g) { return g.usedMiB != null })
-  var used = known.reduce(function(a, g) { return a + g.usedMiB / 1024 }, 0)
-  var rows = [{ type: "sec", label: "THIS MACHINE" }, { type: "grid", cells: [
-    { v: String(cards.length), u: "", k: cards.length === 1 ? "GPU" : "GPUs" },
-    // in use only where the card says (Intel's do not)
-    { v: known.length ? Math.round(used) + "/" + vram : String(vram), u: "GB", k: known.length ? "VRAM used" : "VRAM" },
-    { v: String((s.deployments || []).filter(function(d) { return d.state === "ready" }).length), u: "", k: "running" },
-    { v: h.ramGb ? Math.floor(h.freeRamGb) + "/" + Math.floor(h.ramGb) : "–", u: "GB", k: "RAM free" },
-    { v: h.cpus ? String(h.cpus) : "–", u: "", k: "CPU threads" },
-    { v: h.diskFreeGb != null ? String(Math.floor(h.diskFreeGb)) : "–", u: "GB", k: h.disk === "nvme" ? "NVMe free" : "disk free" }] }]
-  if (cards.length) rows.push({ type: "sec", label: cards.length === 1 ? "GPU" : "GPUS" })
-  // a card is one line (maker, name, temperature, what it is doing); opened, its memory and where it leads
-  cards.forEach(function(g) {
-    var h = holder(s, g), d = h && h.d, kd = find(s.kinds || [], "hw", g.hw)
-    var status = h ? h.text : kd ? "free" : "no tested model yet"
-    var open = ui.open === "hw:" + g.key || ui.wide
-    rows.push({ type: "field", logo: vendor(g), label: g.name, value: (g.display ? "display  " : "") + (g.tempC != null ? g.tempC + "°  " : "") + status,
-      warn: !!h && !h.ours, strong: !!h && h.ours, drop: !ui.wide, open: open, action: ui.wide ? "" : "pick|hw:" + g.key })
-    if (open) {
-      var mem = gpuRow(g)
-      mem.status = status
-      mem.warn = !!h && !h.ours
-      rows.push(mem)
-      rows.push({ type: "links", items: [d ? { label: "Open " + d.name + " ›", action: "more|" + d.id } : kd ? { label: "Models for it ›", action: "find|" + short(g.name) } : { label: "Supported hardware ›", action: SUPPORTED }] })
+// Home's blocks. The model's name and state are always there, at the Picture block's place in your order; the
+// picture itself only when that block is on. Without the picks, the name of the chosen model stands in for them.
+function home(c, phase) {
+  var cfg = homeCfg(c.s), on = homeBlocks(c.s, c.d, c.ui), shown = picks(c.d), r = run(c.d), picture = has(cfg.on, 'hands'), out = [];
+  cfg.order.forEach(function(k) {
+    if (k === 'hands') {
+      if (picture) out.push({ t: 'art', pose: phase === 'off' ? 'apart' : 'work', p: phase === 'off' ? 0 : 1 });
+      if (phase === 'off') {
+        if (!has(on, 'models') || !shown.some(function(x) { return x.id === c.chosen.id; })) out.push(word(c.chosen.name));
+        out.push(line(offLine(c.d, c.chosen)));
+      } else { out.push(word(r.name)); out.push(line(phase === 'opened' ? 'Running · ' + runLine(c, r, true) : runLine(c, r))); }
+      return;
     }
-  })
-  var cpu = (s.gpus || []).filter(function(g) { return g.backend === "cpu" })[0]
-  if (cpu) {
-    rows.push({ type: "sec", label: "CPU" })
-    // its maker's name without the marketing tail (24-Core Processor, (R), (TM), @ 3.2GHz)
-    var cpuName = (h.cpuName || cpu.name).replace(/\((R|TM)\)/g, "").replace(/\s+(\d+-Core Processor|CPU\b.*|@.*)$/i, "").replace(/\s+/g, " ").trim()
-    rows.push({ type: "field", icon: "machine", label: cpuName, value: (h.cpus ? h.cpus + " threads · " : "") + cpu.ramGb + " GB" })
-  }
-  var crashed = stopped(s, ui)
-  if (crashed.length) rows = rows.concat([{ type: "sec", label: "STOPPED" }], crashed)
-  return { back: true, where: "hardware", rows: rows }
+    if (!has(on, k)) return;
+    if (k === 'models' && phase === 'off') { shown.forEach(function(x) { out.push(pickRow(c, x)); }); out.push({ t: 'quiet', label: 'More models', action: 'go|adv-models' }); }
+    if (k === 'stats' && phase !== 'off' && isText(r)) out.push(stats(c, r)); // tokens a second are a text model's numbers
+    if (k === 'usage') out.push(miniUsage(c));
+    if (k === 'gpus') out.push(gpuBars(c));
+  });
+  return out;
 }
 
-// nothing to run on yet: the same home, its grid and this machine's hardware, each saying it has no tested model,
-// what Local AI runs, and where the list of supported hardware lives
-function soonView(s, ui) {
-  var names = (s.gpus || []).map(function(g) { return g.name }), rows = [activity(s, ui), { type: "sec", label: "HARDWARE" }]
-  names.filter(function(n, i) { return names.indexOf(n) === i }).forEach(function(n) {
-    var c = names.filter(function(x) { return x === n }).length
-    rows.push({ type: "field", icon: "gpu", label: (c > 1 ? c + " × " : "") + n, value: "no tested model yet" })
-  })
-  if (!names.length) rows.push({ type: "field", icon: "gpu", label: "no supported GPU found", value: "" })
-  if (s.host && s.host.ramGb) rows.push({ type: "field", icon: "memory", label: "RAM", value: Math.floor(s.host.freeRamGb) + " / " + Math.floor(s.host.ramGb) + " GB free" })
-  rows.push({ type: "links", note: "Local AI runs only models tested on your hardware. New ones arrive with Local AI updates as they are tested.", items: [] })
-  rows.push({ type: "acts", items: [{ label: "Supported hardware ›", action: SUPPORTED }] })
-  return { title: "LOCAL AI", version: s.version, rows: rows }
+// Another machine that can run models, offered when this one can't.
+function elsewhere(c) {
+  var canRun = function(st) { return !!st && (st.groups || []).some(function(g) { return (g.recipes || []).length; }); };
+  var other = c.ui.dev !== -1 && canRun(c.s) ? { i: -1, name: c.s.name } : find(c.s.devices, function(x) { return x.i !== c.ui.dev && x.online && canRun(x.state); });
+  return other ? [btn('Use ' + other.name, 'use|' + other.i, 'go'), btn('Add machine', 'go|addmachine')] : [btn('Add machine', 'go|addmachine', 'go')];
 }
 
-// A model's page, the same for a running model, a free card and a group: m is the running model (d) or the chosen
-// recipe, with its cards, the models to choose from and what Run does. Its name and what it is, its token line and
-// figures when it runs, its cards, what Open uses, its weights, where it answers when it runs, and Run or Log and Stop.
-function page(s, ui, m) {
-  var run = m.d, failed = run && run.state === "error", u = run ? run.session || {} : {}, all = u.all || {}, line = all.line || [], top = line.length ? line[line.length - 1] : 0
-  var facts = spec(run ? Object.assign({}, m, { sizeGb: 0 }) : m)
-  facts.splice(m.format ? 1 : 0, 0, { icon: "gpu", text: m.cards.length + " × " + (m.cards[0] ? m.cards[0].name : "GPU") })
-  if ((m.caps || {}).vision) facts.push({ icon: "vision", text: "" })
-  var v = { back: true, where: m.name, whereFamily: m.family, rows: [], hero: { name: "", family: "", chips: facts } }
-  if (run && !failed) Object.assign(v.hero, { line: line, top: k(top) + " tokens", mid: k(Math.round(top / 2)), since: all.since || "", now: all.last ? ago(all.last) : "now" })
-  // one line: what it is doing, or why it cannot start
-  var dl = find(s.downloads || [], "id", run ? base(run.id) : m.id), held = (m.cards[0] || {}).status
-  var said = failed ? run.error || "the engine stopped"
-    : run ? (run.state === "ready" ? "running" + (all.decode != null ? " · " + all.decode + " tok/s" : "")
-      : (run.detail || run.state) + (run.percent > 0 && run.state !== "stopping" ? " · " + run.percent + "%" : ""))
-    : m.unfit ? m.unfit
-    : !m.action ? (held ? "its " + m.cards[0].name + " is " + held : "its cards are in use")
-    : dl && dl.state === "download" ? "downloading · " + (dl.detail || "") + (dl.percent > 0 ? " · " + dl.percent + "%" : "")
-    : (m.downloaded ? "downloaded · ready to start" : "starts with a " + gb(m.sizeGb || 0) + " download") + (m.reported ? " · reported, not yet run by the lab" : "")
-  v.rows.push(failed || m.unfit ? { type: "error", label: said } : { type: "links", note: said, items: [] })
-  // one action, two when it runs: Open and Stop; none for a model this machine cannot run
-  if (run && run.offered === false) v.rows.push({ type: "links", note: "no longer offered: once stopped, it cannot start again, and its download is listed on home to remove", items: [] })
-  if (!m.unfit || run) v.rows.push({ type: "acts", items: failed && run.offered === false ? [{ label: "Dismiss", action: "stop|" + run.id, danger: true }]
-    : failed ? [{ label: "Run again ›", action: "again|" + run.id + "|" + run.keys.join(","), primary: true }, { label: "Dismiss", action: "stop|" + run.id, danger: true }]
-    : run && run.state === "ready" ? [{ label: "Open " + agentName(run.agent) + " ›", action: "open|" + run.id, primary: true }, { label: "Stop", action: stop(run), danger: true }]
-    : run ? [{ label: "Stop", action: stop(run), danger: true }]
-    : [{ label: "Start ›", action: m.action || "", primary: true }] })
-  // full screen has room for its model card, from Hugging Face at the pinned revision
-  v.cardFor = run ? base(run.id) : m.id
-  if (ui.wide) {
-    var text = (ui.cards || {})[v.cardFor]
-    v.rows.push({ type: "sec", label: "MODEL CARD" })
-    v.rows.push(text ? { type: "card", text: cardText(text) } : { type: "links", note: text === "" ? "no model card on Hugging Face" : "fetching the model card…", items: [] })
-  }
-  // the rest, one tap away: figures, what it needs, its cards, which agent and folder, its weights, where it answers
-  // full screen opens with them shown
-  if (!ui.wide) v.rows.push({ type: "field", label: "details", value: "", drop: true, open: !!ui.details, action: "details" })
-  if (!ui.details && !ui.wide) return v
-  if (run && !failed) v.rows.push({ type: "grid", cells: [
-    { v: all.decode != null ? String(all.decode) : "–", u: "tok/s", k: "decode avg" },
-    { v: all.prefill != null ? k(all.prefill) : "–", u: "tok/s", k: "prefill avg" },
-    { v: all.ttft != null ? (all.ttft / 1000).toFixed(1) : "–", u: "s", k: "first token" },
-    { v: k(u.tokens), u: "", k: "session" },
-    { v: k(u.week), u: "", k: "week" },
-    { v: isNaN(Date.parse(run.startedAt)) ? "–" : dur((Date.now() - Date.parse(run.startedAt)) / 1000), u: "", k: "up" }] })
-  needsTable(v.rows, m)
-  v.rows.push({ type: "sec", label: m.cards.some(function(g) { return g.cpu }) ? "CPU" : "GPUS" })
-  m.cards.forEach(function(g) { v.rows.push(g) })
-  v.rows.push({ type: "sec", label: "OPENS WITH" })
-  pickers(s, v.rows, ui, run ? run.agent : (s.defaults || {}).agent, run ? run.folder : (s.defaults || {}).folder, run ? run.id : "")
-  weights(v.rows, m.weights)
-  if (run && !failed) {
-    v.rows.push({ type: "sec", label: "REACH" })
-    // addresses stay hidden until clicked, beside a copy. On this machine that is the gateway's address on the model's
-    // Docker network, where the key is safe to send: no other account can listen there, while 127.0.0.1:<port> is
-    // anyone's to bind the moment the gateway exits
-    if (run.address) v.rows.push({ type: "field", icon: "machine", label: "this machine", value: run.address, secret: true, action: "copy|" + run.address })
-    if (s.tailnet) v.rows.push(run.shared
-      ? { type: "field", icon: "tailnet", label: "tailnet", value: run.shared, secret: true, action: "copy|" + run.shared }
-      : { type: "field", icon: "tailnet", label: "tailnet", value: "share", action: "share|" + run.id })
-    if (run.shared) v.rows.push({ type: "links", items: [{ label: "Stop sharing", action: "share|" + run.id + "|off" }] })
-  }
-  v.rows.push({ type: "links", items: [{ label: "View logs", action: "log" }] })
-  return v
+// Screens that are one picture, one word, one line and a few buttons: { pose, p, bar, word, line, extra, btns }.
+var STATE = {
+  boot: function() { return { pose: 'apart', word: 'Local AI', line: 'Looking for your GPU' }; },
+  // The app does not answer. Where its files are here it is stopped (it starts by itself when you log in); where
+  // they are not, it was never installed, and the panel says where to get it.
+  notrunning: function(c) {
+    if (c.ui.service) return { pose: 'apart', plain: true, word: 'Local AI is stopped', line: 'It starts when you log in. Log out and back in, then try again', btns: [btn('Try again', 'again', 'go'), btn('Get Local AI', 'get')] };
+    return { pose: 'apart', plain: true, word: 'Get the Local AI app', line: 'This panel is the app in your bar. Install the app once and your models are here', btns: [btn('Get Local AI', 'get', 'go')] };
+  },
+  key: function() { return { pose: 'broken', plain: true, word: 'Not signed in', line: 'Open Local AI once, then come back', btns: [btn('Open Local AI', 'full', 'go')] }; },
+  unreachable: function(c) { var dev = c.s.devices[c.ui.dev] || {}; return { pose: 'broken', word: 'Can’t reach it', line: here(c.s, c.ui) + ' · ' + (dev.error || 'Offline'), btns: [btn('This computer', 'use|-1', 'go')] }; },
+  'app-updating': function(c) { var v = c.s.app; return { pose: 'reach', p: 0.5, bar: true, word: 'Updating', line: 'Local AI ' + (/^\d/.test(v.latest || '') ? v.latest : ''), extra: [line('Models keep running')] }; },
+  waking: function(c) { var r = run(c.d), v = r.view || {}; return { pose: 'reach', p: v.p || 0, bar: true, word: r.name, line: 'Starting · ' + (v.line || ''), btns: [btn('Cancel', 'stop', 'neg')] }; },
+  slow: function(c) { var r = run(c.d), v = r.view || {}; return { pose: 'reach', p: v.p || 0, bar: true, word: 'Taking longer', line: 'Usually ' + mins(r.expected) + ' min, now ' + mins((c.now - r.since) / 1000), btns: [btn('Cancel', 'stop', 'neg')] }; },
+  dl: function(c) { var r = run(c.d); return { pose: 'reach', p: r.progress || 0, bar: true, word: 'Downloading', line: r.detail || 'Getting the model', btns: [btn('Cancel', 'stop', 'neg')] }; },
+  sleeping: function() { return { pose: 'reach', p: 0.2, word: 'Stopping', line: 'Freeing the GPU' }; },
+  failed: function(c) {
+    var r = run(c.d), f = r.view || {}, fast = picks(c.d)[0];
+    var first = f.word === 'Ran out of room' && fast && fast.id !== r.recipe ? btn('Try Fast', 'tryfast', 'go') : f.word === 'Locked model' ? btn('Add token', 'go|hf-token', 'go') : btn('Try again', 'retry', 'go');
+    return { pose: 'broken', word: f.word || 'Did not start', line: f.line || r.error || '', extra: [link('Engine output', 'go|logs')], btns: [first, btn('Back', 'stop')] };
+  },
+  // A model started outside Local AI can't be restarted from here.
+  noreply: function(c) { var r = run(c.d); return { pose: 'broken', word: 'No reply', line: (r.view || {}).line || '', btns: r.external ? stopButton(r) : [btn('Restart', 'retry', 'go'), btn('Stop', 'stop', 'neg')] }; },
+  needsdocker: function() { return { pose: 'apart', word: 'Needs Docker', line: 'One free install', btns: [btn('Install Docker', 'url|https://docs.docker.com/engine/install/', 'go')] }; },
+  dockerdenied: function() { return { pose: 'apart', word: 'No access to Docker', line: 'Docker does not let your user in yet. The app’s window has the one command that fixes it', btns: [btn('Open Local AI', 'full', 'go')] }; },
+  dockeroff: function() { return { pose: 'apart', word: 'Docker is off', line: 'Turn it on to start models', btns: [btn('Turn on', 'docker', 'go')] }; },
+  nogpu: function(c) { return { pose: 'apart', word: 'No GPU here', line: 'This computer can’t run models', btns: elsewhere(c) }; },
+  nothing: function(c) { return { pose: 'apart', word: 'Nothing fits', line: 'No tested models for ' + ((c.d.groups[0] || {}).name || 'this GPU'), btns: elsewhere(c) }; },
+  nocatalog: function(c) { return { pose: 'apart', word: 'No models yet', line: (c.d.catalog || {}).error ? 'Can’t reach the model list' : 'Getting the model list', btns: [btn('Try again', 'refresh', 'go')] }; },
+  'm-connect': function(c) { return { pose: 'reach', p: 0.5, word: 'Connecting', line: c.ui.link.name, btns: [btn('Cancel', 'go|machines', 'neg')] }; },
+  'm-linked': function(c) { return { pose: 'touch', p: 1, word: 'Connected', line: c.ui.link.name, btns: [btn('Use this machine', 'uselinked', 'go'), btn('Back', 'go|machines')] }; },
+  'm-fail': function(c) { return { pose: 'broken', word: 'Can’t reach it', line: c.ui.link.error || '', btns: [btn('Try again', 'go|addmachine', 'go'), btn('Back', 'go|machines')] }; },
+  'm-setup': function(c) { return { pose: 'reach', p: 0.5, word: 'Setting up', line: 'Installing Local AI on ' + c.ui.link.name, extra: [line('This can take a minute')], btns: [btn('Back', 'go|machines')] }; },
+  // Reached only when this computer could not install it there itself: why, and the command that does it by hand.
+  'm-install': function(c) {
+    var L = c.ui.link, byHand = L.manual !== false;
+    return { pose: 'apart', word: 'Not set up', line: L.error || 'Run this on ' + L.name + ', then come back', extra: byHand ? [box(c.ui.install || 'Install Local AI there first', { mono: true })] : [],
+      btns: (byHand && c.ui.install ? [btn('Copy', 'copy|' + c.ui.install, 'go')] : []).concat([btn('Back', 'go|machines')]) };
+  },
+};
+var NEEDS_LINK = { 'm-connect': 1, 'm-linked': 1, 'm-fail': 1, 'm-setup': 1, 'm-install': 1 };
+// How lit the picture is: fully while a model works, part way while one starts, dark otherwise.
+function lit(pose, p) { return pose === 'work' || pose === 'touch' ? 1 : pose === 'reach' ? +p || 0 : 0; }
+
+var BACKGROUNDS = [['clouds', 'Clouds', 'Sky'], ['fresco', 'The Creation of Adam', 'Michelangelo'], ['none', 'None', 'Plain dark']];
+var BLOCK_NAMES = { hands: ['Picture', 'Behind the model’s name, lit while it runs'], models: ['Model picks', 'Fast, balanced and smart'], stats: ['Live stats', 'Speed and tokens, live'], usage: ['Usage', 'Tokens served, by day'], gpus: ['GPUs', 'Memory on each GPU'] };
+function settingsTabs(on) { return { t: 'tabs', tabs: [['settings', 'General'], ['advanced', 'Advanced']], on: on }; }
+function versionFoot(c) {
+  var v = c.s.app || {};
+  return { t: 'vfoot', name: 'Local AI ' + (v.version || ''), right: v.latest ? updateWord(c.s, false) : v.can ? 'Up to date' : '', accent: !!v.latest, action: 'go|app-update' };
+}
+// Where an update of the app has got to, in a few words: '' when there is none to show. `short` for the top bar.
+function updateWord(s, short) {
+  var v = s && s.app;
+  if (!v || !v.latest) return '';
+  if (v.phase === 'downloading') return (short ? '' : 'Downloading ') + Math.round((v.progress || 0) * 100) + '%';
+  if (v.phase === 'ready') return short ? 'Restart' : 'Restart to update';
+  if (v.phase === 'installing') return 'Updating…';
+  if (v.phase === 'failed') return short ? 'Update' : 'Update failed';
+  return short || !/^\d/.test(v.latest) ? 'Update' : 'Update to ' + v.latest;
 }
 
-// A model card as the panel draws it: its markdown without the front matter, styles, HTML or images (nothing is loaded
-// from the network to draw it), tables as rows of cells, and at most 40,000 characters
+// Coding agents. mode 'open': a press opens it on the running model. mode 'agent': a press makes it the default,
+// and it can be installed or updated.
+function agentRows(c, mode) {
+  var host = runHost(c.s, c.ui).state, r = run(c.d);
+  return (host.agents || []).map(function(h) {
+    var job = h.job || {}, failed = job.phase === 'failed', change = 'agent|' + h.id;
+    if (job.phase === 'running') return row({ name: h.name, sub: job.kind === 'update' ? 'Updating…' : 'Installing…', busy: true });
+    // One that cannot be installed from here is downloaded from its own page.
+    if (!h.installed && !h.canInstall) return row({ name: h.name, sub: 'Not installed', act2: h.site ? 'url|' + h.site : '', right: h.site ? 'Download' : '', accent: true });
+    if (!h.installed) return row({ name: h.name, sub: failed ? 'Couldn’t install' : 'Not installed' + (h.latest ? ' · ' + h.latest : ''), right: failed ? 'Try again' : 'Install', accent: true, action: change });
+    // One whose command no longer starts is installed again over itself.
+    if (h.broken) return row({ name: h.name, sub: failed ? 'Couldn’t reinstall' : 'Doesn’t start', right: h.canInstall ? (failed ? 'Try again' : 'Reinstall') : h.site ? 'Download' : '', accent: true, act2: h.canInstall ? change : h.site ? 'url|' + h.site : '' });
+    var isDefault = h.id === host.agent;
+    if (mode === 'open') {
+      var wrong = !!(r && r.apis && !has(r.apis, h.needs));
+      return row({ name: h.name, plain: true, right: wrong ? 'Not for this model' : [h.version, isDefault && 'Default'].filter(Boolean).join(' · '), action: 'open|' + h.id, disabled: wrong });
+    }
+    var act = !h.canUpdate ? '' : failed ? 'Try again' : h.version && h.latest && newer(h.latest, h.version) ? 'Update to ' + h.latest : h.latest ? '' : 'Update';
+    // "Up to date" is only said when both its version and the newest one are known.
+    return row({ name: h.name, sub: (h.version || 'Installed') + (isDefault ? ' · Default' : '') + (failed ? ' · Couldn’t update' : ''), action: 'default|' + h.id,
+      right: act || (!h.canUpdate ? 'Updates itself' : h.version && h.latest ? 'Up to date' : ''), accent: !!act, act2: act ? change : '' });
+  });
+}
+// The pages extensions added. They are drawn by the app, not here: a row says what was made today, and opens the
+// app's own window on that page.
+function extRows(c) {
+  return added(c.s).filter(function(x) { return x.panel && x.panel.opens; }).map(function(x) {
+    return row({ name: x.name, plain: true, sub: count((x.made || {}).today) + ' today' + (x.working > 0 ? ' · Working…' : ''), chevron: true, action: 'app|' + x.panel.opens });
+  });
+}
+function runOnSelect(c) {
+  var hosts = runHosts(c.s), cur = runHost(c.s, c.ui);
+  if (hosts.length < 2) return [];
+  return [{ t: 'select', label: 'Run on', value: String(cur.i), action: 'runon', options: hosts.map(function(h) { return { id: String(h.i), name: h.local ? 'This computer (' + h.name + ')' : h.name }; }) }];
+}
+
+// The model's Hugging Face card, as Markdown with only what a narrow panel can show: headings become bold lines, and
+// front matter, markup, pictures, tables and the addresses behind links are left out. What a card says must never
+// become markup, a picture to fetch or a link to follow here.
 function cardText(md) {
-  return md.replace(/^---\n[\s\S]*?\n---\n/, "").replace(/<(style|script)[\s\S]*?<\/\1>/gi, "").replace(/<!--[\s\S]*?-->/g, "")
-    // an HTML table's cells apart, a row a paragraph; a lone rule of dashes left behind is no heading
-    .replace(/<\/t[dh]>/gi, "  ·  ").replace(/<\/tr>/gi, "\n\n").replace(/^\s*[-=]{2,}\s*$/gm, "")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/<[^>]+>/g, "")
-    // every other image form (reference ![a][r], collapsed ![a][], shortcut ![a], nested brackets) becomes a plain
-    // link: Text.MarkdownText fetches an image's URL to draw it, but a link loads nothing until it is clicked
-    .replace(/!\[/g, "[")
-    .replace(/\n{3,}/g, "\n\n").trim().slice(0, 40000)
+  var text = String(md || '').replace(/^---\n[\s\S]*?\n---\n/, '').replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/!\[/g, '[')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^\[[^\]]*\]:.*$/gm, '').replace(/\[!\w+\]\s*/g, '').replace(/^\s*\|.*\|\s*$/gm, '').replace(/^#{1,6}[ \t]*(.+?)[ \t]*#*$/gm, '**$1**').replace(/[<>]/g, '');
+  // Outside a fenced block, a line left indented by the markup that was around it is not code.
+  text = text.split('```').map(function(part, i) { return i % 2 ? part : part.replace(/^[ \t]{4,}/gm, ''); }).join('```');
+  return text.replace(/\n{3,}/g, '\n\n').trim().slice(0, 6000);
+}
+function needsOf(n) { return [n && n.ram && Math.ceil(n.ram) + ' GB of memory', n && n.disk && Math.ceil(n.disk) + ' GB of disk' + (n.nvme ? ' on an NVMe drive' : '')].filter(Boolean).join(' and '); }
+function modelCard(c, r) {
+  var k = c.ui.cards[cardKey(c.ui, r.id)];
+  if (!k || k.error) return [label('Model card', true), note(k ? k.error : 'Loading')];
+  var needs = needsOf(k.needs), out = [];
+  if (needs || k.notes) { out.push(label('From the recipe', true)); if (needs) out.push(note('Needs ' + needs + ' beside the GPUs')); if (k.notes) out.push({ t: 'text', text: k.notes }); }
+  if (!k.repo) return out;
+  out.push(label('Model card', true));
+  out.push({ t: 'cardsrc', repo: k.repo, rest: (k.license ? ' · ' + k.license : '') + (k.downloads != null ? ' · ' + fmt(k.downloads) + ' downloads' : ''), action: 'url|https://huggingface.co/' + k.repo });
+  out.push({ t: 'md', text: cardText(k.md) });
+  return out;
+}
+// The main button on a model's page: start it, pick it for Home, or swap it for the one running.
+function useButton(c, r) {
+  if (r.why) return btn('Can’t be started here', '', '', { disabled: true });
+  var live = run(c.d);
+  if (live) return live.recipe !== r.id ? btn(live.external ? 'Run' : 'Switch to this model', 'switch|' + r.id, 'go') : btn('Running', '', '', { disabled: true });
+  return c.chosen && r.id === c.chosen.id ? btn(r.ready ? 'Run' : 'Download', 'start', 'go') : btn('Use', 'use-model|' + r.id, 'go');
 }
 
-// a second copy of a recipe runs as <recipe>--2
-function base(id) { return id.indexOf("--") >= 0 ? id.slice(0, id.lastIndexOf("--")) : id }
-// what a model takes of the machine, as a table: its format and engine, the cards it fills, system RAM besides them,
-// disk for its weights, whether they must sit on NVMe, and its context
-function needsTable(rows, m) {
-  var n = m.needs || {}, cards = m.cards || [], g = cards[0] || {}
-  rows.push({ type: "thead", cells: ["NEEDS", ""], pair: true })
-  ;[["format", fmt(m.format) || "–"], ["engine", m.engine || "–"],
-    [g.cpu ? "CPU" : "GPU", cards.length ? (cards.length > 1 ? cards.length + " × " : "") + g.name + (g.cpu ? "" : " · " + (g.mem || "").replace(/^.* \/ /, "")) : "–"],
-    ["RAM", n.host_ram_gb ? Math.ceil(n.host_ram_gb) + " GB" : "–"], ["disk", gb(n.disk_gb || m.sizeGb || 0)],
-    ["NVMe", n.fast_storage === "nvme" ? "required" : "no"], ["context", m.ctx ? ctx(m.ctx) + " tokens" : "–"]].forEach(function(x) {
-    rows.push({ type: "trow", pair: true, cells: [x[0], x[1]] })
-  })
-}
-
-function runView(s, id, ui) {
-  var d = find(s.deployments, "id", id)
-  if (!d) return null
-  return page(s, ui, Object.assign({ d: d }, d, { cards: (s.gpus || []).filter(function(g) { return d.keys.indexOf(g.key) >= 0 }).map(gpuRow) }))
-}
-
-// a card kind's page, for the card its row was opened from (else the first free one): the models validated for it,
-// the recommended one chosen until another is, and Run when that card is free; a card another program holds says why
-function kindView(s, hw, ui) {
-  var kd = find(s.kinds, "hw", hw), models = kd ? kd.models : [], pick = find(models, "id", ui.model) || best(models) || models[0]
-  if (!pick) return null
-  var key = kd.keys.indexOf(ui.key) >= 0 ? ui.key : kd.free[0], free = kd.free.indexOf(key) >= 0, g = key && find(s.gpus, "key", key)
-  return page(s, ui, Object.assign({}, pick, { models: models, action: free ? "run|" + pick.id + "|" + key : "",
-    cards: g ? [Object.assign(gpuRow(g), { status: (holder(s, g) || {}).text || "", warn: !!holder(s, g) && !holder(s, g).ours })] : [] }))
-}
-
-// a group of free cards of a kind: the models validated for that many cards, on the cards it would run on
-function groupView(s, hw, n, ui) {
-  var kd = find(s.kinds, "hw", hw), models = kd ? (kd.groups || []).filter(function(x) { return x.cards === n }) : []
-  var gr = find(models, "id", ui.model) || best(models) || models[0]
-  if (!gr || kd.keys.length < n) return null
-  // its cards: free ones to run on, else the first of the kind, with nothing to run until enough are free
-  var free = kd.free.length >= n, keys = (free ? kd.free : kd.keys).slice(0, n)
-  return page(s, ui, Object.assign({}, gr, { models: models, action: free ? "run|" + gr.id + "|" + keys.join(",") : "",
-    cards: keys.map(function(key) { return gpuRow(find(s.gpus, "key", key)) }) }))
-}
-
-// the maker of a card, for its logo
-function vendor(g) { return ({ nvidia: "nvidia", "intel-xpu": "intel", "amd-rocm": "amd" })[g.backend] || "" }
-// what has a card, in a few words, or null when it is free: a model of ours on it ("running Qwen3.8-27B"), a container
-// that claims it ("taken by ollama"), or programs holding more than 2 GB of it ("taken by ollama · 5.2 GB"; the
-// backend's othersMiB leaves out the desktop's framebuffer and compositor); ours is not a warning, someone else's is
-function holder(s, g) {
-  var d = (s.deployments || []).filter(function(x) { return x.keys.indexOf(g.key) >= 0 })[0]
-  if (d) return { ours: true, d: d, text: (d.state === "ready" ? "running " : d.state === "error" ? "stopped: " : d.state + " ") + d.name }
-  var by = (g.heldBy || []).filter(Boolean)
-  if (by.length) return { text: "taken by " + by.slice(0, 2).join(", ") + (by.length > 2 ? " +" + (by.length - 2) : "") }
-  if (g.held) return { text: "taken by another container" }
-  if ((g.othersMiB || 0) > 2048) {
-    var names = (g.others || []).map(function(o) { return o.name }).filter(function(n, i, a) { return n && a.indexOf(n) === i })
-    return { text: "taken by " + (names.length ? names.slice(0, 2).join(", ") : "another program") + " · " + gb(g.othersMiB / 1024) }
+// Usage: the chosen period as { tokens, wrote, requests, sub, points: [[label, v]], by: [[model, tokens]] }.
+function usagePeriod(c) {
+  var u = c.ui.usage, now = new Date(c.now), by = {}, add = function(name, v) { by[name] = (by[name] || 0) + v; }, span = c.ui.span;
+  var done = function(o) { o.by = Object.keys(by).map(function(k) { return [k, by[k]]; }).sort(function(x, y) { return y[1] - x[1]; }); return o; };
+  if (span === 'run') {
+    var r = (u.runs || [])[0];
+    if (!r) return done({ tokens: 0, wrote: 0, requests: 0, sub: 'No model is running', points: [] });
+    var since = r.since || ((r.series || [])[0] || [])[0] || c.now;
+    add(r.name, r.tokens);
+    return done({ tokens: r.tokens, wrote: r.out, requests: r.req, sub: r.name + ' · running for ' + mins((c.now - since) / 1000) + ' min', points: (r.series || []).map(function(p) { return [Math.max(0, Math.round((p[0] - since) / 60000)) + ' min', p[1]]; }) });
   }
-  // a card the backend counts as taken for a reason it cannot name
-  if ((s.kinds || []).some(function(kd) { return (kd.taken || []).indexOf(g.key) >= 0 })) return { text: "taken by another program" }
-  return null
-}
-function gpuRow(g) {
-  if (g.backend === "cpu") return { type: "gpu", cpu: true, name: g.name, bar: false, mem: g.ramGb + " GB RAM", temp: "" }
-  var used = g.usedMiB != null ? g.usedMiB / 1024 : null
-  return { type: "gpu", vendor: vendor(g), name: g.name, bar: used != null, pct: used != null && g.vramGb ? Math.min(100, Math.round(used / g.vramGb * 100)) : 0,
-    mem: (used != null ? Math.round(used * 10) / 10 + " / " : "") + g.vramGb + " GB",
-    temp: g.tempC != null ? g.tempC + "°" : "" }
-}
-
-function weights(rows, list) {
-  if (!(list || []).length) return
-  rows.push({ type: "sec", label: "WEIGHTS" })
-  list.forEach(function(w) {
-    rows.push({ type: "field", logo: "hf", label: "hugging face", value: w.repository,
-      action: "url|https://huggingface.co/" + w.repository + "/tree/" + w.revision })
-  })
-}
-
-// Agent identity and actions keep the same rows and buttons as the rest of the panel.
-function agentName(a) {
-  return ({ pi: "pi", claude: "Claude Code", codex: "Codex", opencode: "OpenCode", omp: "oh-my-pi",
-    crush: "Crush", grok: "Grok", copilot: "GitHub Copilot", hermes: "Hermes" })[a] || a || "Choose an agent"
-}
-// The agent: closed, one row with the one chosen; opened, every agent once, the chosen one marked (a check, an ink
-// bar), each of the others choosing itself. Then default and update for the chosen one, and the folder.
-// an agent's newer version, when its manager has one (outdated.json): "Update to 2.1.292"
-function update(s, ui, a) {
-  var u = (s.updates || {})[a]
-  return u ? { label: ui.updatingAgent === a ? "Updating…" : "Update to " + u.latest, action: ui.updatingAgent ? "" : "update|" + a } : null
-}
-function pickers(s, rows, ui, agent, folder, id, always) {
-  // on the agents page choosing sets the default; on a model it sets that model's agent
-  var choose = function(a) { return always ? "default|" + a : "set|agent|" + encodeURIComponent(a) + "|" + id }
-  if (ui.open === "agent" || always) (s.agents || []).forEach(function(a) {
-    rows.push({ type: "agent", agent: a, label: agentName(a), on: a === agent, action: a === agent ? (always ? "" : "pick|agent") : choose(a) })
-  })
-  else rows.push({ type: "agent", agent: agent || "", label: agentName(agent), on: true, drop: true, action: "pick|agent" })
-  var u = !always && agent && update(s, ui, agent)
-  if (u) rows.push({ type: "links", items: [u] })
-  rows.push({ type: "field", icon: "folder", label: "folder", value: home(folder),
-    action: "folder|" + id + "|" + encodeURIComponent(folder || "") })
-}
-
-function agentsView(s, ui) {
-  var rows = [{ type: "sec", label: "DEFAULT AGENT" }]
-  pickers(s, rows, ui, (s.defaults || {}).agent, (s.defaults || {}).folder, "", true)
-  // only agents with a newer version, each with its update
-  var ups = (s.agents || []).map(function(a) { return [a, update(s, ui, a)] }).filter(function(x) { return x[1] })
-  if (ups.length) {
-    rows.push({ type: "sec", label: "UPDATES" })
-    ups.forEach(function(x) {
-      rows.push({ type: "field", label: agentName(x[0]), value: (s.updates[x[0]].current || "") + " → " + s.updates[x[0]].latest })
-      rows.push({ type: "links", items: [x[1]] })
-    })
+  if (span === 'today') {
+    var tokens = 0, wrote = 0, requests = 0, points = [], hours = u.hours || {};
+    for (var t = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(); t <= c.now; t += 3600e3) {
+      var hour = hours[new Date(t).toISOString().slice(0, 13)] || {};
+      Object.keys(hour).forEach(function(name) { var x = hour[name]; tokens += x.in + x.out; wrote += x.out; requests += x.req; add(name, x.in + x.out); });
+      var at = new Date(t);
+      points.push([(at.getHours() < 10 ? '0' : '') + at.getHours() + ':00', tokens]);
+    }
+    return done({ tokens: tokens, wrote: wrote, requests: requests, sub: WEEKDAYS[now.getDay()] + ', ' + MONTHS[now.getMonth()] + ' ' + now.getDate(), points: points });
   }
-  return { back: true, where: "agents", rows: rows }
+  var list = span === 'month' ? (u.days || []).filter(function(x) { return x.d.indexOf(now.toISOString().slice(0, 7)) === 0; }) : u.days || [], sum = 0;
+  var pts = list.map(function(x) { Object.keys(x.models || {}).forEach(function(k) { add(k, x.models[k]); }); sum += tokensOf(x); return [shortDay(dayOf(x.d)), sum]; });
+  return done({ tokens: sum, wrote: list.reduce(function(n, x) { return n + (x.out || 0); }, 0), requests: list.reduce(function(n, x) { return n + (x.req || 0); }, 0), points: pts,
+    sub: span === 'month' ? MONTHS_LONG[now.getMonth()] + ' ' + now.getFullYear() : list.length ? 'Since ' + shortDay(dayOf(list[0].d)) : 'Nothing served yet' });
 }
-
-// The agent's folder: the folder being looked at, a button to use it, recent folders, then its parent and subfolders
-// (the backend's dirs). Clicking only, nothing is typed or pasted.
-function folderView(s, ui) {
-  var b = ui.browse, id = ui.id || "", rows = []
-  if (!b) return { back: true, where: "folder", rows: [{ type: "field", label: "reading folders", value: "…" }] }
-  var go = function(p) { return "browse|" + encodeURIComponent(p) }
-  rows.push({ type: "sec", label: "THE AGENT'S FOLDER" })
-  rows.push({ type: "field", icon: "folder", label: "this folder", value: home(b.path) })
-  rows.push({ type: "links", items: [{ label: "Use this folder", action: "usefolder|" + id + "|" + encodeURIComponent(b.path) }] })
-  var recent = (s.folders || []).filter(function(f) { return f !== b.path }).slice(0, 4)
-  if (recent.length) {
-    rows.push({ type: "sec", label: "RECENT" })
-    recent.forEach(function(f) { rows.push({ type: "field", icon: "folder", label: home(f), value: "", action: go(f) }) })
+// Days, weeks or months as a list of { label, tokens, requests, day }. A missing day is a real zero, not a gap.
+function usagePeriods(c) {
+  var days = c.ui.usage.days || [], known = {}, mode = c.ui.period;
+  days.forEach(function(x) { known[x.d] = { tokens: tokensOf(x), requests: x.req || 0 }; });
+  var last = dayOf(isoDay(c.now)).getTime(), oldest = days[0] ? dayOf(days[0].d).getTime() : last, list = [];
+  for (var t = Math.min(oldest, last - 83 * DAY); t <= last; t += DAY) { var hit = known[isoDay(t)] || { tokens: 0, requests: 0 }; list.push({ d: new Date(t), tokens: hit.tokens, requests: hit.requests }); }
+  if (mode === 'days') return list.map(function(x) { return { d: x.d, tokens: x.tokens, requests: x.requests, label: shortDay(x.d) }; });
+  var groups = {}, order = [];
+  list.forEach(function(x) {
+    var k = mode === 'weeks' ? x.d.getTime() - ((x.d.getUTCDay() + 6) % 7) * DAY : Date.UTC(x.d.getUTCFullYear(), x.d.getUTCMonth(), 1);
+    if (!groups[k]) { groups[k] = { d: new Date(k), tokens: 0, requests: 0 }; order.push(k); }
+    groups[k].tokens += x.tokens; groups[k].requests += x.requests;
+  });
+  return order.map(function(k) { var g = groups[k]; g.label = mode === 'weeks' ? 'Week of ' + shortDay(g.d) : MONTHS_LONG[g.d.getUTCMonth()]; return g; });
+}
+function usageBody(c) {
+  if (!c.ui.usage) return [note('Loading')];
+  var u = usagePeriod(c), total = u.by.reduce(function(n, x) { return n + x[1]; }, 0) || 1, out = [];
+  var share = function(name, v, sum, known) { return { t: 'umodel', name: name, value: known === false ? '—' : fmt(v), pct: known === false ? '' : Math.round((v / sum) * 100) + '%', frac: v / sum }; };
+  out.push(seg('useg', [['run', 'This run'], ['today', 'Today'], ['month', 'Month'], ['all', 'All time']], c.ui.span, 'span'));
+  out.push({ t: 'hero', value: fmt(u.tokens), sub: 'tokens served by ' + here(c.s, c.ui) + ' · ' + u.sub });
+  out.push({ t: 'umeta', parts: [[fmt(u.wrote), ' generated'], [count(u.requests), ' requests']] });
+  out.push(label('Growth'));
+  out.push(u.points.length < 2 ? note('Not enough yet to draw') : { t: 'growth', points: u.points });
+  out.push(label('By model'));
+  if (u.by.length) u.by.forEach(function(x) { out.push(share(x[0], x[1], total)); }); else out.push(note('Nothing yet'));
+  // Tokens ever served, machine by machine, and added up: the one place numbers from several machines are shown together.
+  if ((c.s.devices || []).length) {
+    var known = function(v) { return typeof v === 'number' && isFinite(v) && v >= 0 ? v : null; };
+    var rows = [{ name: c.s.name + ' (this computer)', v: known((c.s.usage || {}).all) }].concat(c.s.devices.map(function(d) { return { name: d.name, v: known(d.state && d.state.usage ? d.state.usage.all : null) }; }));
+    var sum = rows.reduce(function(n, x) { return n + (x.v || 0); }, 0);
+    out.push(label('All machines'));
+    out.push({ t: 'umeta', parts: [[fmt(sum), ' tokens, all time, added up across this computer and ' + (rows.length - 1) + ' connected machine' + (rows.length > 2 ? 's' : '')]] });
+    rows.forEach(function(x) { out.push(share(x.name, x.v || 0, sum || 1, x.v !== null)); });
   }
-  rows.push({ type: "sec", label: "FOLDERS" })
-  if (b.parent) rows.push({ type: "field", icon: "up", label: "up to " + home(b.parent), value: "", action: go(b.parent) })
-  b.dirs.forEach(function(d) { rows.push({ type: "field", icon: "folder", label: d, value: "", action: go(b.path.replace(/\/$/, "") + "/" + d) }) })
-  if (!b.dirs.length) rows.push({ type: "field", label: "no folders inside", value: "" })
-  return { back: true, where: "folder", rows: rows }
+  var list = usagePeriods(c), level = levels(list.map(function(x) { return x.tokens; })), mode = c.ui.period, seen = {}, months = [];
+  if (mode === 'days') { list.forEach(function(x) { var m = x.d.getUTCMonth(); if (!seen[m]) { seen[m] = true; months.push(MONTHS[m]); } }); if (months.length >= 5) months = months.filter(function(_, i) { return i % 2 === 0; }); }
+  out.push(label('Activity'));
+  out.push(seg('tabs', [['days', 'Days'], ['weeks', 'Weeks'], ['months', 'Months']], mode, 'period'));
+  out.push({ t: 'cal', mode: mode, lead: mode === 'days' ? (list[0].d.getUTCDay() + 6) % 7 : 0, months: months,
+    cells: list.map(function(x) { return { level: level(x.tokens), label: x.label, sub: fmt(x.tokens) + ' tokens · ' + count(x.requests) + ' requests', short: MONTHS[x.d.getUTCMonth()], value: fmt(x.tokens) }; }) });
+  out.push({ t: 'legend' });
+  return out;
 }
 
-// Settings: usage reporting, off until turned on here or with Allow on home (never with DO_NOT_TRACK), and exactly what
-// it sends
-var REPORTING = "Reporting is minimal and anonymous. There is no user or account ID: at most twice a day Local AI sends " +
-  "a random number made on this computer, its version, the kinds of graphics card it found, how many models are running, " +
-  "and how many models it started, failed to start, opened in an agent or downloaded since the last report. It never " +
-  "sends your prompts, files, folders, model names or agents, and your IP address is not stored. Until you turn it on, " +
-  "and once you turn it off, nothing is sent and counts not yet sent are deleted."
-function settingsView(s, ui) {
-  var on = s.reporting === "on", rows = [{ type: "sec", label: "USAGE REPORTING" }]
-  if (s.reporting === "env") rows.push({ type: "field", label: "send usage reports", value: "off (DO_NOT_TRACK is set)" })
-  else rows.push({ type: "field", icon: on ? "check" : "", label: "send usage reports", value: on ? "on" : "off",
-    action: "set|ping|" + (on ? "off" : "on") })
-  rows.push({ type: "links", note: REPORTING, items: [{ label: "See the public totals", action: "url|https://usage.sybilsolutions.ai/" }] })
-  return { back: true, where: "settings", rows: rows }
+// ---------------------------------------------------------------- screens opened on top of Home
+
+var CLOSE = { kind: 'close', to: 'back' }, CLOSE_HOME = { kind: 'close', to: 'home' };
+var SCREENS = {
+  chooser: function(c) { return { top: CLOSE, items: [head('Open with')].concat(runOnSelect(c), agentRows(c, 'open')) }; },
+  runthis: function(c) { return { top: CLOSE, items: [head(c.ui.runOnName ? 'Run this on ' + c.ui.runOnName : 'Run this'), box(c.ui.command, { mono: true })], foot: [btn('Copy', 'copy|' + c.ui.command, 'go')] }; },
+  settings: function(c) {
+    return { top: CLOSE_HOME, items: [settingsTabs('settings'), navRow('Home screen', 'home-edit'), navRow('Background', 'background'), navRow('Agents and folder', 'agent'), navRow('Machines', 'machines'), navRow('Usage', 'usage'), navRow('Usage reporting', 'usage-reporting')].concat(extRows(c)), foot: [versionFoot(c)] };
+  },
+  advanced: function(c) {
+    return { top: CLOSE_HOME, items: [settingsTabs('advanced'), navRow('Models', 'adv-models'), navRow('API endpoints', 'endpoints'), navRow('Registry', 'registry'), navRow('Hugging Face token', 'hf-token')], foot: [versionFoot(c)] };
+  },
+  'home-edit': function(c) {
+    var cfg = homeCfg(c.s);
+    return { top: CLOSE, items: [head('Home screen'), note('Switch on what Home shows. Use the arrows to change the order.')].concat(cfg.order.map(function(k, i) {
+      return { t: 'hrow', key: k, name: BLOCK_NAMES[k][0], sub: BLOCK_NAMES[k][1], on: has(cfg.on, k), action: 'toggle|' + k, up: i > 0 ? 'move|' + k + '|-1' : '', down: i < cfg.order.length - 1 ? 'move|' + k + '|1' : '' };
+    })) };
+  },
+  background: function(c) {
+    var bg = bgOf(c.s), pics = c.s.pictures || [], active = c.s.pictureId || (c.s.picture ? 'legacy' : null), items = [head('Background')];
+    BACKGROUNDS.forEach(function(b) { items.push(row({ name: b[1], sub: b[2], thumb: b[0], right: b[0] === bg.choice ? 'In use' : '', action: 'bg|' + b[0] })); });
+    items.push(label('Your pictures', true));
+    pics.forEach(function(p) { var on = bg.choice === 'own' && active === p.id; items.push(row({ name: p.name || 'Picture', sub: on ? 'In use' : 'Use as background', thumb: 'own', pic: p.id, at: p.at, action: 'usepic|' + p.id, right: 'Remove', act2: 'delpic|' + p.id })); });
+    // A copy of the app from before it kept several pictures has the one, and does not list it.
+    if (!pics.length && bg.choice === 'own' && active) items.push(row({ name: 'Your picture', sub: 'In use', thumb: 'own', pic: active }));
+    items.push(row({ name: 'Add pictures', sub: 'Choose and crop them in the Local AI window', thumb: 'add', action: 'full' }));
+    if (bg.choice !== 'none') items.push({ t: 'hrow', plain: true, name: 'Black and white', sub: bg.tone === 'gray' ? 'Shown in black and white' : 'Shown in colour', on: bg.tone === 'gray', action: 'tone' });
+    return { top: CLOSE, items: items };
+  },
+  agent: function(c) {
+    var host = runHost(c.s, c.ui).state, old = outdated(host), items = [head('Agents'), note('Open uses the default. Press one to make it the default.')].concat(agentRows(c, 'agent'));
+    if (old.length) items.push(btn('Update all (' + old.length + ')', 'updateall'));
+    items = items.concat(runOnSelect(c));
+    items.push({ t: 'field', name: 'folder', label: 'Folder', value: c.ui.form.folder != null ? c.ui.form.folder : host.folder || '', save: 'savefolder' });
+    if ((host.terminals || []).length > 1) items.push({ t: 'select', label: 'Terminal', value: host.terminal, action: 'terminal', options: host.terminals });
+    return { top: CLOSE, items: items };
+  },
+  machines: function(c) {
+    var gpus = function(d) { return d && (d.gpus || []).length ? d.gpus.length + '× ' + (((d.groups || [])[0] || {}).name || 'GPU').replace(/^(NVIDIA|GeForce) /, '') : 'No GPU'; };
+    var items = [head('Machines'), label('Connected', true), row({ name: c.s.name, sub: gpus(c.s), right: c.ui.dev === -1 ? 'In use' : '', action: 'use|-1' })];
+    (c.s.devices || []).forEach(function(d) {
+      // One that can't update itself (it was installed from here) gets its update from here.
+      var stale = !!(d.online && d.state && d.state.app && !d.state.app.can && c.s.app && newer(c.s.app.version, d.state.app.version));
+      items.push(row({ name: d.name, sub: d.online ? gpus(d.state) : d.error || 'Offline', action: 'use|' + d.i, right: stale ? 'Update' : d.i === c.ui.dev ? 'In use' : '', accent: stale, act2: stale ? 'peerupdate|' + hostOf(d.url) + '|' + d.name : '' }));
+    });
+    items.push(label('On your Tailscale', true));
+    var os = function(p) { return String(p.os || '').replace(/^[a-z]/, function(x) { return x.toUpperCase(); }); };
+    var peers = (c.ui.peers || []).filter(function(p) { return !p.linked; });
+    if (c.ui.peers === null) items.push(note('Looking')); else if (!peers.length) items.push(note('No other machines'));
+    else peers.forEach(function(p) {
+      items.push(p.online ? row({ name: p.name, sub: os(p), right: p.app ? 'Connect' : 'Set up', action: 'peer|' + p.ip + '|' + (p.app ? 1 : 0) + '|' + p.os + '|' + p.name })
+        : row({ name: p.name, sub: os(p), right: p.seen && new Date(p.seen).getTime() > 0 ? 'Seen ' + ago(p.seen, c.now).toLowerCase() : 'Offline', quiet: true }));
+    });
+    return { top: CLOSE, items: items, foot: [btn('Add machine', 'go|addmachine')] };
+  },
+  addmachine: function(c) {
+    return { top: CLOSE, items: [head('Add machine'), field('host', 'Address', c.ui, { placeholder: 'http://100.64.0.10:18700' }), field('mkey', 'Key', c.ui, { placeholder: 'Not needed on your Tailscale' })], foot: [btn('Add machine', 'connect', 'go')] };
+  },
+  usage: function(c) { return { top: CLOSE, items: [head('Usage')].concat(usageBody(c)) }; },
+  'usage-reporting': function(c) {
+    var r = c.s.reporting, items = [head('Usage reporting')];
+    if (!r) return { top: CLOSE, items: items.concat([note('This copy of Local AI is older than usage reporting. Nothing is sent. Update Local AI to choose.')]), foot: [btn('Look for an update', 'go|app-update')] };
+    var example = JSON.stringify({ schema: 1, report: 'fresh one-time random id', version: c.s.app.version, os: c.s.os || 'linux', running: 0, launched: false, actions: { started: 0, failed: 0, opened: 0, downloaded: 0 } }, null, 2);
+    items.push(note('Off by default. When you turn it on, Local AI sends a small anonymous report to usage.sybilsolutions.ai about once a day. Nothing is sent while it is off, and activity from before you turn it on is not backfilled.'));
+    items.push({ t: 'hrow', plain: true, name: 'Share usage statistics', sub: r.blocked ? 'Forced off by DO_NOT_TRACK=1' : r.enabled ? 'On · one anonymous report about once a day' : 'Off · nothing is sent', on: !!r.configured, action: 'usagereport' });
+    if (r.lastAccepted) items.push(note('Last accepted ' + ago(r.lastAccepted, c.now).toLowerCase() + '.'));
+    if (r.lastError) items.push(note(r.lastError));
+    items.push(label('Exactly what a report contains', true));
+    items.push(box(example, { mono: true }));
+    items.push(note('Each report has a new, one-time random id used only to stop a network retry being counted twice. There is no installation id, so reports cannot be chained into a history for you or this machine.'));
+    items.push(note('No prompts, conversations, model or agent names, token counts, hardware details, file paths, projects, machine names, Tailscale details or credentials are included. Cloudflare processes the network address to deliver a report and enforce a short-lived rate limit; the usage service stores no address or user agent. Individual report records are deleted after 35 days. Only aggregate totals are public, and version or operating-system groups with fewer than five reports are folded into Other.'));
+    items.push(link('Public aggregate dashboard', 'url|https://usage.sybilsolutions.ai/'));
+    return { top: CLOSE, items: items };
+  },
+  'adv-models': function(c) {
+    var items = [head('Models'), label(all(c.d).length + ' this machine can start, largest setup first')];
+    sections(c.d).forEach(function(sec) {
+      items.push(label(sec.label, true));
+      sec.rows.forEach(function(r) { items.push(row({ name: r.name, sub: r.why || meta(r), caps: capsOf(r), chevron: true, tall: true, action: 'model|' + r.id })); });
+    });
+    return { top: CLOSE, items: items };
+  },
+  'model-page': function(c) {
+    var r = model(c.d, c.ui.modelOpen);
+    if (!r) return { top: CLOSE, items: [note('This model is no longer in the list')] };
+    var items = [head(r.name), note(meta(r))];
+    if (r.why) items.push(note(r.why));
+    items.push({ t: 'caps', list: capsOf(r) });
+    items.push(kv(facts(r), true));
+    // Editing a recipe is done in the app's own window, which has the room for it.
+    return { top: CLOSE, items: items.concat(modelCard(c, r)), foot: [r.host ? useButton(c, r) : { t: 'pair', main: useButton(c, r), side: btn('Edit', 'full') }] };
+  },
+  // Before a model that runs as a program on the machine is started for the first time, or after it changed.
+  approve: function(c) {
+    var r = find(all(c.d), function(x) { return x.id === c.ui.asking; }), L = c.ui.look && c.ui.look.id === c.ui.asking && c.ui.look.launch, list = function(v) { return [].concat(v || []); };
+    if (!r) return { top: CLOSE, items: [note('This model is no longer in the list')] };
+    var items = [head('Run ' + r.name + '?'), note('It runs as a program on ' + here(c.s, c.ui) + ', not in a container, so it can do what you can. Here is what it runs. You are asked again only if this changes.')];
+    if (!L) items.push(note('Loading'));
+    else {
+      items.push(label('Command')); items.push(box(list(L.command).join(' '), { mono: true }));
+      if (list(L.pip).length) { items.push(label('Installs from PyPI')); items.push(box(list(L.pip).join('\n'), { mono: true })); }
+      if (list(L.weights).length) { items.push(label('Downloads from Hugging Face')); items.push(box(list(L.weights).map(function(w) { return w.repo + ' @ ' + String(w.revision).slice(0, 7); }).join('\n'), { mono: true })); }
+      if (L.config) { items.push(label('Its script, ' + L.config.at)); items.push(box(String(L.config.text).slice(0, 4000), { mono: true, clip: true })); }
+    }
+    return { top: CLOSE, items: items, foot: [btn('Allow and run', 'approve', 'go', { disabled: !L }), btn('Cancel', 'back')] };
+  },
+  endpoints: function(c) {
+    var e = c.ui.ends, items = [head('API endpoints')], yes = function(apis, k) { return apis ? (has(apis, k) ? 'Yes' : 'No') : '—'; };
+    if (!e) return { top: CLOSE, items: items.concat([note('Loading')]) };
+    (e.runs || []).forEach(function(r) {
+      items.push(label(r.name + ', on this computer')); items.push({ t: 'copy', text: r.local });
+      if (r.tailnet) { items.push(label('On your Tailscale')); items.push({ t: 'copy', text: r.tailnet }); }
+      items.push(kv([['OpenAI chat', yes(r.apis, 'chat')], ['OpenAI Responses', yes(r.apis, 'responses')], ['Anthropic messages', yes(r.apis, 'messages')]]));
+    });
+    if (!(e.runs || []).length) items.push(note('Start a model to get its address. Any API key works.'));
+    // The key itself never reaches a row: the panel holds it already and copies it when asked.
+    items.push(label('Key, to add this machine from another')); items.push({ t: 'copy', text: '', show: '••••••' + (e.keyEnd || ''), action: 'copykey' });
+    items.push(label('Where requests come from today', true));
+    if ((e.sources || []).length) e.sources.forEach(function(x) { items.push({ t: 'src', name: x.device, sub: x.known ? x.ip : 'Not on your Tailscale', value: count(x.requests), sub2: ago(x.last, c.now) }); }); else items.push(note('None seen yet'));
+    return { top: CLOSE, items: items };
+  },
+  logs: function(c) { return { top: CLOSE, items: [head('Engine output'), note('The last lines before it stopped'), box(c.ui.logText, { mono: true, pre: true })], foot: [btn('Copy', 'copy|' + c.ui.logText, 'go')] }; },
+  registry: function(c) {
+    var k = c.d.catalog || {}, items = [head('Registry'), kv([['Source', 'local-ai-registry'], ['Version', k.id || '—'], ['Recipes', String(k.count || 0)], ['Checked', k.at ? ago(k.at, c.now) : '—']])];
+    if (k.error) items.push(note('Couldn’t reach it. Using the saved list.'));
+    return { top: CLOSE, items: items, foot: [btn('Check for updates', 'refresh', 'go')] };
+  },
+  'hf-token': function(c) {
+    var saved = c.d.hfToken;
+    return { top: CLOSE, items: [head('Hugging Face token'), note('Some models are locked until you accept their terms on Hugging Face. A read token lets Local AI download them.'),
+      field('token', 'Token', c.ui, { placeholder: saved ? 'Saved, ends in ' + saved : 'hf_…', password: true }), link('Make a token on Hugging Face', 'url|https://huggingface.co/settings/tokens')],
+      foot: [btn('Save', 'savetoken', 'go')].concat(saved ? [btn('Remove token', 'removetoken', 'neg')] : []) };
+  },
+  // A newer version: Download, then Restart to update. A copy cloned from its repo pulls and restarts in one.
+  'app-update': function(c) {
+    var v = c.s.app, named = /^\d/.test(v.latest || ''), app = v.kind === 'app', items = [head('Local AI ' + (named ? v.latest : v.version))], foot = [];
+    items.push(note(v.latest ? (named ? 'Local AI ' + v.latest + ' is out. ' : 'A newer build is out. ') + 'You have ' + v.version : v.can ? 'You have the newest version' + (v.checked ? ' · checked ' + ago(v.checked, c.now).toLowerCase() : '') : 'This copy can’t update itself. Download the newest version'));
+    if ((v.notes || []).length) { items.push(label('What’s new', true)); items.push({ t: 'bullets', list: v.notes }); }
+    if (v.error) items.push(note(v.phase === 'failed' ? 'The update didn’t work: ' + v.error : v.error));
+    // A copy that cannot check for itself, and a check that fails, both still have a way forward.
+    var page = v.url || (!v.can || v.error ? 'https://local.sybilsolutions.ai/download/' : null);
+    if (page) items.push(link(v.url ? 'Release page' : 'Download Local AI', 'url|' + page));
+    if (v.can) {
+      foot.push({ t: 'hrow', plain: true, name: 'Update automatically', sub: app ? 'Downloads by itself. You restart when it suits you' : 'Models keep running while it restarts', on: !!v.auto, action: 'appauto' });
+      if (!v.latest) foot.push(btn('Check for updates', 'appcheck'));
+      else if (v.kind === 'git') foot.push(btn('Update and restart', 'appupdate', 'go'));
+      else if (v.phase === 'downloading') { foot.push({ t: 'bar', p: v.progress || 0 }); foot.push(line('Downloading · ' + Math.round((v.progress || 0) * 100) + '%')); }
+      else if (v.phase === 'ready') foot.push(btn('Restart to update', 'appupdate', 'go'));
+      else foot.push(btn(v.phase === 'failed' ? 'Try again' : 'Download' + (named ? ' ' + v.latest : ''), 'appdownload', 'go'));
+    }
+    return { top: CLOSE, items: items, foot: foot };
+  },
+};
+var NEEDS_RUN = { chooser: 1, runthis: 1, logs: 1 };
+
+// The room above each row: rows of a list sit against each other, a label hugs what it names, the rest breathe.
+var LISTED = { row: 1, hrow: 1, src: 1, pick: 1 };
+function spaced(items) {
+  var prev = null;
+  return items.filter(Boolean).map(function(it) {
+    var gap = !prev ? 0 : it.t === 'label' ? (it.group ? 16 : 12) : prev.t === 'label' ? (LISTED[it.t] ? 0 : 6) : LISTED[it.t] && LISTED[prev.t] ? 0
+      : it.t === 'word' && prev.t === 'art' ? 10 : it.t === 'line' && prev.t === 'word' ? 6 : it.t === 'note' && prev.t === 'head' ? 4 : it.t === 'umodel' && prev.t === 'umodel' ? 10 : it.t === 'legend' ? 8 : 10;
+    prev = it;
+    return Object.assign({ gap: gap }, it);
+  });
 }
 
-function build(s, ui) {
-  s = s || {}
-  var v = (ui.view === "settings" ? settingsView(s, ui) : ui.view === "folder" ? folderView(s, ui) : ui.view === "agents" ? agentsView(s, ui) : ui.view === "run" ? runView(s, ui.id, ui) : ui.view === "kind" ? kindView(s, ui.id, ui) : ui.view === "gpus" ? gpusView(s, ui) : ui.view === "group" ? groupView(s, ui.id, Number(ui.key), ui) : null) || homeView(s, ui)
-  // usage reporting is off until you choose: home asks once, and either answer is kept and ends the question; No thanks
-  // comes first, so the first keyboard focus never turns it on
-  if (s.reporting === "unset" && (!ui.view || ui.view === "home"))
-    v.rows.unshift({ type: "links", note: "Share minimal, anonymous usage counts to help Local AI? Nothing is sent unless you allow it.",
-      items: [{ label: "No thanks", action: "set|ping|off" }, { label: "Allow", action: "set|ping|on" }, { label: "What is sent", action: "settings" }] })
-  // a plugin release, on the home page: Omarchy's own update, in a terminal, shows what changes and asks
-  if (s.pluginUpdate && (!ui.view || ui.view === "home"))
-    v.rows.unshift({ type: "links", note: "A new version of Local AI is out.",
-      items: [{ label: ui.updatingAgent === "plugin" ? "Updating…" : "Update Local AI", action: ui.updatingAgent ? "" : "update|plugin" }] })
-  if (ui.problem || ui.pollProblem || s.setupError) v.rows.unshift({ type: "error", label: ui.problem || ui.pollProblem || s.setupError })
-  else if (ui.notice) v.rows.unshift({ type: "banner", text: ui.notice })
-  return Object.assign(v, { mark: ui.problem || ui.pollProblem || s.setupError ? "failed" : mark(s) })
+function build(snap, uiIn, nowIn) {
+  var ui = withDefaults(uiIn), now = nowIn || Date.now(), s = snap && snap.runs ? snap : null;
+  var state = resolve(s, ui, now), d = s ? D(s, ui) : null, nav = ui.nav;
+  // A screen whose data vanished (the model it was about stopped, say) closes instead of being drawn blank. So does
+  // the list of agents over a model that is not for them.
+  if (nav && (!s || !d || state === 'key' || state === 'unreachable' || (NEEDS_RUN[nav] && !run(d)) || (nav === 'chooser' && !isText(run(d))) || (NEEDS_LINK[nav] && !ui.link) || !(SCREENS[nav] || STATE[nav]))) nav = null;
+  var c = { s: s, ui: ui, d: d, now: now, chosen: d ? chosen(d, ui) : null }, id = nav || state;
+  var r = d ? run(d) : null, view;
+  if (id === 'off' || id === 'awake' || id === 'opened') {
+    view = { top: null, items: home(c, id === 'off' ? 'off' : id === 'opened' ? 'opened' : 'run'), foot: id === 'off' ? [startButton(c)] : useButtons(c, r).concat(stopButton(r)) };
+  } else if (STATE[id]) {
+    var st = STATE[id](c);
+    view = { top: null, items: (st.plain ? [] : [{ t: 'art', pose: st.pose, p: st.p || 0 }]).concat([word(st.word), line(st.line || '')], st.bar ? [{ t: 'bar', p: st.p || 0 }] : [], st.extra || []), foot: st.btns || [] };
+  } else {
+    try { view = SCREENS[id](c); } catch (e) { view = { top: CLOSE, items: [note('Local AI sent something this panel can’t show')] }; }
+  }
+  var pill = s ? updateWord(s, true) : '';
+  view.top = view.top || (s ? { kind: 'home', machine: here(s, ui), remote: ui.dev !== -1, pill: pill, pillBad: !!(s.app && s.app.phase === 'failed') } : { kind: 'bare' });
+  view.items = spaced(view.items || []);
+  view.foot = spaced(view.foot || []);
+  var art = find(view.items, function(x) { return x.t === 'art'; });
+  view.art = art ? { pose: art.pose, p: art.p, lit: lit(art.pose, art.p) } : null;
+  view.bg = bgOf(s || ui.saved);
+  view.id = id;
+  view.note = ui.note || '';
+  // What the bar's mark says is always about the machine being shown, whatever screen is open.
+  view.mark = !s ? (ui.reach === 'key' ? 'failed' : '') : !r ? '' : r.phase === 'ready' ? 'ready' : r.phase === 'failed' || r.phase === 'unresponsive' ? 'failed' : 'busy';
+  var first = function(t) { var hit = find(view.items, function(x) { return x.t === t; }); return hit ? hit.text : ''; };
+  view.word = first('word') || first('head') || (c.chosen ? c.chosen.name : '');
+  view.line = first('line') || first('note');
+  var go = find(view.foot.map(function(x) { return x.t === 'pair' ? x.main : x; }), function(x) { return (x.t === 'btn' && x.kind === 'go' && !x.disabled) || x.t === 'two'; });
+  view.enter = go ? go.action : '';
+  return view;
+}
+// What the buttons at the foot say, for `shown` and for tests.
+function buttons(view) {
+  return flat((view.foot || []).map(function(x) { return x.t === 'pair' ? [x.main, x.side] : [x]; })).filter(function(x) { return x.t === 'btn' || x.t === 'two'; })
+    .map(function(x) { return { label: x.label, action: x.disabled ? '' : x.action, kind: x.t === 'two' ? 'go' : x.kind }; });
 }
 
-if (typeof module !== "undefined") module.exports = { build: build, parse: parse, tones: tones, catalog: catalog, cardText: cardText }
+// ---------------------------------------------------------------- what a button does
+
+// `env` is the few things an action may do:
+//   snap() ui()            what is known now
+//   set(patch)             change what the panel remembers
+//   send(method, path, body) ask the app; a promise of its answer, rejected with { status, message }
+//   sleep(ms)  refresh()   wait; ask the app for its snapshot again
+//   exec(argv)  copy(text)  copyKey()  close()
+
+// What a screen fetches when it opens. An answer is used only if you haven't moved since it was asked for.
+function load(env, id) {
+  var ui = env.ui(), s = env.snap(), asked = ui.moves, d = s && D(s, ui);
+  var get = function(path, use) { return env.send('GET', scoped(ui, path)).then(function(answer) { if (env.ui().moves === asked) env.set(use(answer)); }); };
+  var card = function(rid) {
+    var k = cardKey(ui, rid);
+    if (!rid || ui.cards[k]) return null;
+    var put = function(v) { var cards = Object.assign({}, env.ui().cards); cards[k] = v; env.set({ cards: cards }); };
+    return env.send('GET', scoped(ui, 'card?id=' + encodeURIComponent(rid))).then(put, function(e) { put({ error: e.message }); });
+  };
+  switch (id) {
+  case 'usage': return get('usage', function(u) { return { usage: u }; });
+  case 'endpoints': env.set({ ends: null }); return get('endpoints', function(e) { return { ends: { runs: e.runs, sources: e.sources, keyEnd: String(e.key || '').slice(-4) } }; });
+  case 'machines': return env.send('GET', 'tailscale').then(function(t) { env.set({ peers: t.peers || [], install: t.install || null }); return t; }, function() { env.set({ peers: [], install: null }); return {}; })
+    .then(function(t) { if (t.stale) return env.sleep(1700).then(function() { if (env.ui().nav === 'machines') return load(env, 'machines'); }); });
+  case 'logs': env.set({ logText: 'Loading' }); return d && run(d) ? get('runs/' + run(d).id + '/logs?tail=60', function(out) { return { logText: String(out.text || '').trim() || 'Nothing was printed' }; }) : null;
+  case 'model-page': return card(ui.modelOpen);
+  case 'app-update': return env.send('POST', 'app/check').then(null, function() {});
+  case 'approve': return get('recipe?id=' + encodeURIComponent(ui.asking), function(recipe) { return { look: recipe }; });
+  }
+  return null;
+}
+// go('home') closes everything, go('back') closes one screen, anything else opens that screen.
+function go(env, id) {
+  var ui = env.ui(), trail = ui.trail.slice(), nav = ui.nav;
+  if (id === 'home') { nav = null; trail = []; }
+  else if (id === 'back') nav = trail.length ? trail.pop() : null;
+  else { if (nav !== id && !STATE[nav]) trail.push(nav); nav = id; }
+  env.set({ nav: nav, trail: trail, moves: ui.moves + 1 });
+  var loading = nav && load(env, nav); // a screen you return to loads again
+  if (loading) loading.then(null, function(e) { env.set({ note: e.message }); });
+}
+
+// Actions that only change what the panel shows, or save a switch. They never wait for one another.
+var LIGHT = { go: 1, back: 1, home: 1, pick: 1, expand: 1, model: 1, toggle: 1, move: 1, tone: 1, span: 1, period: 1, dismiss: 1, appauto: 1, usagereport: 1, copy: 1, copykey: 1, runon: 1, type: 1, full: 1, app: 1, get: 1, url: 1, 'use-model': 1 };
+
+function perform(env, action) {
+  var a = String(action || '').split('|'), verb = a[0], rest = a.slice(1).join('|'), ui = env.ui(), s = env.snap();
+  if (!verb || (ui.busy && !LIGHT[verb])) return null;
+  var d = s && s.runs ? D(s, ui) : null, r = d ? run(d) : null, c = d ? chosen(d, ui) : null;
+  var send = function(method, path, body) { return env.send(method, path, body); };
+  // A model someone else started is stopped only when Local Studio started it (the app asks Local Studio).
+  var stopRun = function() { env.set({ opened: 0 }); return r && (!r.external || r.byStudio) ? send('DELETE', scoped(ui, 'runs/' + r.id)) : Promise.resolve(null); };
+  // A GPU can take a few seconds to show as free after a stop.
+  var startRun = function(recipe, approve, tries) {
+    return send('POST', scoped(ui, 'runs'), approve ? { recipe: recipe, approve: approve } : { recipe: recipe }).then(null, function(e) {
+      if (e.status !== 409 || !/free GPU/.test(e.message) || (tries || 0) >= 6) throw e;
+      return env.sleep(1500).then(function() { return startRun(recipe, approve, (tries || 0) + 1); });
+    });
+  };
+  // A model that runs as a program on the machine, not in a container, is shown first: what it runs, and a button to allow it.
+  var mustLook = function(id) { var m = find(all(d), function(x) { return x.id === id; }); if (!m || !m.approve) return false; env.set({ asking: id, look: null }); go(env, 'approve'); return true; };
+  var settings = function(body, where) { return send('POST', where || 'settings', body); };
+  var saveHome = function(homeCfgNext) { return settings({ home: homeCfgNext }); };
+  var host = s && s.runs ? runHost(s, ui) : null;
+  var ACTS = {
+    go: function() { go(env, rest); },
+    back: function() { go(env, 'back'); },
+    home: function() { go(env, 'home'); },
+    pick: function() { env.set({ sel: rest }); },
+    expand: function() { env.set({ expanded: ui.expanded === rest ? null : rest }); },
+    model: function() { env.set({ modelOpen: rest }); go(env, 'model-page'); },
+    'use-model': function() { env.set({ sel: rest }); go(env, 'home'); },
+    span: function() { env.set({ span: rest }); },
+    period: function() { env.set({ period: rest }); },
+    dismiss: function() { env.set({ note: '' }); },
+    type: function() { var form = Object.assign({}, ui.form); form[a[1]] = a.slice(2).join('|'); env.set({ form: form }); },
+    runon: function() { var form = Object.assign({}, ui.form); delete form.folder; env.set({ runOn: +rest, opened: 0, form: form }); },
+    use: function() { env.set({ dev: +rest, sel: null, opened: 0, usage: null, ends: null }); go(env, 'home'); },
+    uselinked: function() { var i = -1; (s.devices || []).forEach(function(x) { if (x.url === ui.link.url) i = x.i; }); env.set({ dev: i, sel: null, opened: 0, usage: null, ends: null }); go(env, 'home'); },
+    start: function() { var id = rest || (c && c.id); if (!id) return null; if (rest) env.set({ sel: rest }); if (mustLook(id)) return null; go(env, 'home'); return startRun(id); },
+    // Allowed: whatever is running makes way, and the model starts with the fingerprint of what was shown.
+    approve: function() {
+      var m = find(all(d), function(x) { return x.id === ui.asking; });
+      if (!m) throw new Error('This model is no longer in the list');
+      return stopRun().then(function() { env.set({ sel: m.id }); return startRun(m.id, m.approve); }).then(function() { go(env, 'home'); });
+    },
+    stop: function() { return stopRun(); },
+    retry: function() { if (!r) return null; if (mustLook(r.recipe)) return null; return stopRun().then(function() { return startRun(r.recipe); }); },
+    tryfast: function() { var fast = picks(d)[0]; if (!fast || mustLook(fast.id)) return null; return stopRun().then(function() { env.set({ sel: fast.id }); return startRun(fast.id); }); },
+    switch: function() { if (mustLook(rest)) return null; return stopRun().then(function() { env.set({ sel: rest }); return startRun(rest); }).then(function() { go(env, 'home'); }); },
+    open: function() {
+      if (!r || !isText(r)) return null;
+      // `open|<run>` is what a script written for the last version says: a number is a run, not an agent.
+      var agent = rest && !/^\d+$/.test(rest) ? rest : host.state.agent, first = agent && agent !== host.state.agent ? settings({ agent: agent }, agentScoped(s, ui, 'settings')) : Promise.resolve();
+      return first.then(function() { return send('POST', 'open', Object.assign({ agent: agent, device: ui.dev === -1 ? 'self' : ui.dev, port: r.id }, host.local ? { folder: s.folder } : { on: host.i })); }).then(function(out) {
+        env.set({ opened: r.id, runOnName: host.local ? null : host.name });
+        go(env, 'home');
+        if (!out.opened) { env.set({ command: out.command || '' }); go(env, 'runthis'); } else { if (out.note) env.set({ note: out.note }); else env.close(); }
+      });
+    },
+    default: function() { return settings({ agent: rest }, agentScoped(s, ui, 'settings')); },
+    agent: function() { return send('POST', agentScoped(s, ui, 'agents'), { id: rest }); },
+    updateall: function() { return Promise.all(outdated(host.state).map(function(h) { return send('POST', agentScoped(s, ui, 'agents'), { id: h.id }); })); },
+    savefolder: function() { if (ui.form.folder == null) return null; return settings({ folder: String(ui.form.folder).trim() }, agentScoped(s, ui, 'settings')).then(function() { var form = Object.assign({}, env.ui().form); delete form.folder; env.set({ form: form }); }); },
+    terminal: function() { return settings({ terminal: rest }, agentScoped(s, ui, 'settings')); },
+    copy: function() { env.copy(rest); },
+    copykey: function() { env.copyKey(); },
+    // A machine of yours with Local AI is connected; one without gets it installed first, by this computer, over SSH.
+    peer: function() {
+      var ip = a[1], hasApp = a[2] === '1', os = a[3], name = a.slice(4).join('|'), url = 'http://' + ip + ':' + env.port(), L = { name: name, url: url };
+      env.set({ link: L });
+      if (hasApp) return connect(url, '', name);
+      env.set({ nav: 'm-setup' });
+      return send('POST', 'tailscale/install', { ip: ip }).then(function() { return connect(url, '', name); }, function(e) {
+        env.set({ link: Object.assign({}, L, { error: e.message, manual: e.status !== 409 && !/mac/i.test(os) }) });
+        if (env.ui().nav === 'm-setup') env.set({ nav: 'm-install' }); else env.set({ note: e.message });
+      });
+    },
+    // A connected machine that was installed from here is updated the same way: this computer sends it the new files.
+    peerupdate: function() {
+      var name = a.slice(2).join('|');
+      env.set({ note: 'Updating ' + name });
+      return send('POST', 'tailscale/install', { ip: a[1], update: true }).then(function() { env.set({ note: name + ' is up to date' }); });
+    },
+    connect: function() {
+      var typed = String(ui.form.host || '').trim().replace(/\/$/, '');
+      if (!typed) throw new Error('Type the machine’s address');
+      return connect(/^https?:\/\//.test(typed) ? typed : 'http://' + typed + (/:\d+$/.test(typed) ? '' : ':18700'), String(ui.form.mkey || '').trim(), '');
+    },
+    docker: function() { return send('POST', scoped(ui, 'docker/start'), {}); },
+    refresh: function() { return send('POST', scoped(ui, 'refresh'), {}); },
+    bg: function() { return settings({ background: rest }); },
+    usepic: function() { return settings({ pictureId: rest }); },
+    delpic: function() { return settings({ removePicture: rest }); },
+    tone: function() { return settings({ tone: bgOf(s).tone === 'gray' ? 'color' : 'gray' }); },
+    toggle: function() { var h = homeCfg(s); return saveHome({ order: h.order, on: has(h.on, rest) ? h.on.filter(function(k) { return k !== rest; }) : h.on.concat([rest]) }); },
+    move: function() {
+      var h = homeCfg(s), order = h.order.slice(), i = order.indexOf(a[1]), j = i + (+a[2]);
+      if (i < 0 || j < 0 || j >= order.length) return null;
+      order.splice(j, 0, order.splice(i, 1)[0]);
+      return saveHome({ order: order, on: h.on });
+    },
+    appauto: function() { return settings({ autoUpdate: !s.app.auto }); },
+    usagereport: function() { return settings({ usageReporting: !(s.reporting && s.reporting.configured) }); },
+    appdownload: function() { return send('POST', 'app/download', {}); },
+    appupdate: function() { return send('POST', 'app/update', {}); },
+    appcheck: function() { return send('POST', 'app/check', {}); },
+    savetoken: function() { return settings({ hfToken: ui.form.token || '' }, scoped(ui, 'settings')).then(function() { var form = Object.assign({}, env.ui().form); delete form.token; env.set({ form: form }); go(env, 'back'); }); },
+    removetoken: function() { return settings({ hfToken: '' }, scoped(ui, 'settings')).then(function() { go(env, 'back'); }); },
+    // The app's own window: the one already open, else the app-menu entry its installer made.
+    full: function() { env.exec(['omarchy-launch-or-focus', 'Local AI', "gtk-launch 'Local AI'"]); env.close(); },
+    // The app's window on one of its pages, named in the address as the app's page reads it (#go=images). The page
+    // has the key already, from the first time the window was opened here, so no key is put in the address. A window
+    // that is already open is brought forward as it is: where it is can't be changed from here.
+    app: function() {
+      if (!/^[a-z][a-z0-9-]{1,30}$/.test(rest)) return ACTS.full();
+      env.exec(['omarchy-launch-or-focus', 'Local AI', '--', 'omarchy-launch-webapp', 'http://127.0.0.1:' + env.port() + '/#go=' + rest]); env.close();
+    },
+    get: function() { env.exec(['omarchy-launch-browser', 'https://local.sybilsolutions.ai/download/']); env.close(); },
+    // A link leaves the panel for the browser, and only to a web address.
+    url: function() { if (/^https?:\/\//.test(rest)) { env.exec(['omarchy-launch-browser', rest]); env.close(); } },
+    again: function() { return env.refresh(); },
+  };
+  function connect(url, key, peer) {
+    var L = { name: peer || url.replace(/^https?:\/\//, ''), url: url }, wait = function(tries) {
+      if ((env.snap().devices || []).some(function(x) { return x.url === url; })) return null;
+      if (tries > 40) throw new Error('It connected, but the panel hasn’t heard back. Close it and open it again');
+      return env.refresh().then(function() { return env.sleep(250); }).then(function() { return wait(tries + 1); });
+    };
+    env.set({ link: L, nav: 'm-connect' });
+    return send('POST', 'devices', { url: url, key: key }).then(function() { return wait(0); }).then(function() {
+      var form = Object.assign({}, env.ui().form); delete form.host; delete form.mkey;
+      env.set({ form: form });
+      if (env.ui().nav === 'm-connect') env.set({ nav: 'm-linked' });
+    }, function(e) {
+      env.set({ link: Object.assign({}, L, { error: e.message }) });
+      if (env.ui().nav === 'm-connect') env.set({ nav: e.status === 401 ? 'addmachine' : 'm-fail' });
+      if (e.status === 401) throw e; // it needs its key typed: show the form, with why
+    });
+  }
+  if (!ACTS[verb]) return null;
+  if (!s && !{ full: 1, get: 1, url: 1, again: 1, dismiss: 1, copy: 1 }[verb]) return null;
+  var light = !!LIGHT[verb], out;
+  if (!light) env.set({ busy: true, note: '' }); else if (verb !== 'dismiss' && ui.note) env.set({ note: '' });
+  var end = function() { if (!light) env.set({ busy: false }); env.refresh(); };
+  try { out = ACTS[verb](); } catch (e) { end(); env.set({ note: e.message }); return null; }
+  if (!out || !out.then) { if (!light) end(); return null; } // a press that only changed what is shown asks the app nothing
+  return out.then(end, function(e) { end(); env.set({ note: e && e.message ? e.message : 'Local AI did not answer' }); });
+}
+
+if (typeof module !== 'undefined') module.exports = { build: build, buttons: buttons, perform: perform, load: load, parse: parse, fmt: fmt, count: count, ago: ago, newer: newer, fresh: fresh, cardText: cardText, resolve: resolve, bgOf: bgOf, savedBg: savedBg, lit: lit };
