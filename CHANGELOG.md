@@ -4,6 +4,35 @@ Versions follow semver and live in `manifest.json`. Every release is a tag `vX.Y
 
 ## [Unreleased]
 
+## [7.1.0] - 2026-12-10
+
+Local AI for Omarchy is now the panel of the Local AI app (local.sybilsolutions.ai). The app does the work, on Linux, macOS and Windows alike; the plugin shows it in the bar, at panel size, in the app's own design. Coming from 6.x: read [docs/from-6.md](docs/from-6.md) first, and stop your models before you update.
+
+### Changed
+- The app picks the model, downloads and checks the weights, starts the engine and opens the agent. The plugin asks it what the machine is doing (`GET /api/state` on `127.0.0.1`) and sends one request per button. The bash backend, the vendored recipes and the gateway are gone from this repository.
+- Installing is one command with no setup step: `omarchy plugin add https://github.com/0xSero/omarchy-local-ai --enable`. The plugin installs nothing, starts no service and runs nothing as root. Its first screen, **Get the Local AI app**, opens the app's download page.
+- The plugin sends nothing to the install counter any more. The app has its own switch, **Settings › Usage reporting**, off by default: one anonymous report about once a day, with no installation id (README, Privacy and usage reporting).
+- Full screen is the square at the top right, and opens the app's own window. It is needed only to edit a recipe and to add or crop your own pictures.
+- The panel returns to Home when it closes.
+
+### Added
+- The app's design: the picture behind the top (the sky, the fresco, your own, or the two hands), dark when nothing runs and lit while a model does; Hanken Grotesk; the app's colours, sizes, rows and buttons.
+- The app's screens: Home as you have it set up (picks that open to what a model can do, live stats, the usage calendar, GPU memory), and everything in Settings: Home screen, Background, Agents and folder, Machines, Usage, Usage reporting, Models with their pages and cards, API endpoints, Registry, Hugging Face token, and the app's update.
+- Every state the app has a screen for: downloading, starting, taking longer, stopping, failed (with the engine's output), no reply, Docker missing, off or refused, no GPU, nothing fits, another machine out of reach, connecting and setting up a machine.
+- Omarchy's Agents panel shows Local AI and the model it is running (written by the app).
+- The panel is as tall as Home needs, up to the room the screen has, so the buttons never cut a block of Home off (the usage calendar, with the live stats above it, did not fit in the fixed height). Other screens keep the height Home had.
+- The picture is yours from the first frame: before the app has answered, and while it is stopped, the panel reads your choice from the app's settings file instead of drawing the sky first.
+- The app's extensions (Local AI with **Settings › Extensions**; an older app is shown as before). A running model that makes something other than text, an image model, is not offered to an agent and has no tokens a second: Home has one button, named by its extension (**Make images**), that opens the app's window on that page (`#go=<page>` in its address, with no key in it), and **Stop**. Each extension you added has a row at the end of the menu with what it made today, and **Working…** while it is busy, that opens the same page. No extension page is drawn in the panel. A window of the app that is already open is brought forward where it is.
+- `size`, how large the panel is drawn.
+- `omarchy-shell sero.local-ai.ui shown` prints what the panel shows and which screen is open; `act` presses a button (`go|<screen>`, `home`, `start|<recipe>`, `stop`, `open`, `full`, `app|<page>`).
+- `test/model-test.js` presses every button against a made-up app and checks, from the plugin's own source, the programs it can run and the addresses written in it. `test/render.sh` draws every screen to a picture without a desktop.
+
+### Not carried over from 6.x
+- The keyed gateway on a Docker network of its own: each engine answers on its own port on `127.0.0.1` without a key. The app's own key guards the app.
+- Sharing one model with `tailscale serve`: your machines that run the app see each other's models in Machines.
+
+AMD cards, machines with no card (models on the processor) and all nine agents carry over, with Local AI 0.7.15 or newer ([docs/from-6.md](docs/from-6.md)).
+
 ## [6.24.0] - 2026-10-18
 
 ### Changed

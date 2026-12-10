@@ -3,233 +3,543 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>Local AI dashboard</title>
-<meta name="description" content="Local AI at a glance: bounties against their monthly cap, open pull requests and issues, the marketplace listing, and how many people run the plugin.">
+<meta name="description" content="Local AI at a glance: installs and usage, the hardware people run, bounties against their monthly cap, open pull requests, the marketplace listing, and GitHub traffic.">
 <style>
-/* The Sybil AI brand: charcoal, hairlines, mono for numbers, sans for sentences, dots for every chart, crimson for today. */
-:root { --bg: #161616; --panel: #1c1c1c; --line: #2e2e2e; --text: #ecEAE6; --dim: #8c8a86; --faint: #5e5c59; --shade: #6a6865; --crimson: #dc143c;
-  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace; --sans: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif; }
+/* Sybil AI: charcoal, hairlines, mono for numbers, sans for sentences, dots for every chart, crimson for today. */
+:root { --bg: #121212; --rail: #161616; --panel: #1b1b1b; --raise: #222; --line: #2b2b2b; --line2: #353535;
+  --text: #ecEAE6; --dim: #8c8a86; --faint: #5e5c59; --shade: #6a6865; --crimson: #dc143c; --ok: #8fbf8f; --warn: #d6a74a;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace; --sans: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif; --rail-w: 216px; }
 * { box-sizing: border-box; }
-html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.6 var(--mono); -webkit-font-smoothing: antialiased; }
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
 a { color: inherit; text-decoration: none; } a:hover { color: #fff; }
-.nav { display: flex; align-items: center; gap: 24px; padding: 22px 48px; }
-.word { font-size: 19px; font-weight: 500; letter-spacing: -0.02em; }
-.nav nav { margin-left: auto; display: flex; gap: 28px; font-size: 13px; color: var(--dim); }
-main { max-width: 1280px; margin: 0 auto; padding: 0 48px; }
-h1 { font-size: clamp(30px, 4vw, 44px); font-weight: 500; letter-spacing: -0.04em; line-height: 1.05; margin: 56px 0 0; }
-.sub { font-family: var(--sans); font-size: 16px; color: var(--dim); margin: 14px 0 0; max-width: 60ch; }
-.label { display: block; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
-section { margin-top: 64px; }
-.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; margin-top: 40px; }
-.tile { background: var(--bg); padding: 20px 22px; }
-.tile b { display: block; font-size: 34px; font-weight: 500; letter-spacing: -0.03em; line-height: 1.1; }
-.tile span { font-family: var(--sans); font-size: 13px; color: var(--dim); }
-.tile.hot b { color: var(--crimson); }
-.two { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; }
-.chart { position: relative; }
-.chart h3 { font-size: 13px; font-weight: 500; margin: 0 0 4px; }
-.chart p { font-family: var(--sans); font-size: 12px; color: var(--dim); margin: 0 0 14px; }
-.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
-.chart .axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); margin-top: 6px; }
-.col:hover circle.on { fill: #fff; }
-.tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; font-size: 12px; white-space: nowrap; opacity: 0; transform: translate(-50%, -100%); }
+code { font-family: var(--mono); font-size: 12px; background: var(--raise); padding: 1px 5px; border-radius: 3px; }
+h1, h2, h3, h4, p, dl, dd { margin: 0; }
+.mono { font-family: var(--mono); }
+
+/* ---- frame: a fixed rail on the left, the page on the right ---- */
+.rail { position: fixed; inset: 0 auto 0 0; width: var(--rail-w); background: var(--rail); border-right: 1px solid var(--line);
+  display: flex; flex-direction: column; padding: 20px 14px 16px; z-index: 5; }
+.brand { display: flex; align-items: center; gap: 10px; font: 500 16px/1 var(--mono); letter-spacing: -.02em; padding: 0 8px; }
+.brand svg { width: 22px; height: 22px; flex: none; }
+.rail .env { font: 11px/1 var(--mono); color: var(--faint); letter-spacing: .12em; text-transform: uppercase; padding: 22px 8px 8px; }
+.rail nav { display: flex; flex-direction: column; gap: 1px; }
+.rail nav a { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 4px; color: var(--dim); font-size: 13px; }
+.rail nav a i { width: 6px; height: 6px; border-radius: 50%; background: var(--line2); flex: none; }
+.rail nav a:hover { background: var(--raise); color: var(--text); }
+.rail nav a.on { background: var(--raise); color: var(--text); } .rail nav a.on i { background: var(--crimson); }
+.fresh { margin-top: auto; padding: 14px 8px 0; border-top: 1px solid var(--line); display: grid; gap: 6px; font: 11px/1.3 var(--mono); color: var(--faint); }
+.fresh div { display: flex; justify-content: space-between; gap: 8px; } .fresh b { font-weight: 400; color: var(--dim); }
+.fresh .links { display: flex; gap: 12px; margin-top: 6px; color: var(--dim); } .fresh .links a:hover { text-decoration: underline; }
+.pulse { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 6px; }
+
+main { margin-left: var(--rail-w); padding: 0 56px 96px; }
+section { max-width: 1000px; margin: 0 auto; padding-top: 64px; }
+section[hidden] { display: none; }
+.sec { margin-bottom: 40px; }
+.sec h2 { font: 500 28px/1.1 var(--mono); letter-spacing: -.04em; }
+.sec p { color: var(--dim); font-size: 14px; margin-top: 8px; }
+#overview-kpis .v { font-size: 40px; } #overview-kpis { gap: 30px 32px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.attn a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: baseline; padding: 13px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.attn a:first-child { padding-top: 0; } .attn a:hover .go { color: var(--text); }
+.attn .why { grid-column: 1; color: var(--faint); font-size: 12px; } .attn .go { grid-row: 1; grid-column: 2; color: var(--faint); font: 12px var(--mono); }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--dim); margin-right: 10px; vertical-align: 1px; }
+.dot.ok { background: var(--ok); } .dot.bad { background: var(--crimson); } .dot.warn { background: var(--warn); }
+
+/* ---- grids and cards ---- */
+.grid { display: grid; gap: 44px 64px; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.span-12 { grid-column: span 6; } .span-8 { grid-column: span 4; } .span-6 { grid-column: span 3; } .span-4 { grid-column: span 2; }
+.card { min-width: 0; position: relative; }
+.card > header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 16px; }
+.card > header h3 { font: 500 13px/1.2 var(--sans); }
+.card > header p { color: var(--faint); font-size: 12px; margin-left: auto; text-align: right; }
+.card .sub { color: var(--dim); font-size: 12px; margin: -8px 0 14px; }
+
+.kpi { display: flex; flex-direction: column; gap: 4px; }
+.kpi .k { color: var(--dim); font-size: 12px; }
+.kpi .v { font: 500 30px/1.1 var(--mono); letter-spacing: -.03em; }
+.kpi .v small { font-size: 14px; color: var(--faint); letter-spacing: 0; margin-left: 4px; }
+.kpi .d { color: var(--faint); font-size: 12px; min-height: 18px; }
+.kpi.hot .v { color: var(--crimson); }
+.kpi .row { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.kpi .row svg { width: 84px; height: auto; flex: none; margin-bottom: 4px; }
+.kpi-grid { grid-column: span 6; display: grid; gap: 30px 48px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+
+/* ---- dot charts ---- */
+.plot { position: relative; }
+.plot svg { display: block; width: 100%; height: auto; overflow: visible; }
+.plot .axis { display: flex; justify-content: space-between; gap: 8px; font: 11px/1 var(--mono); color: var(--faint); margin-top: 8px; }
+.plot .hit { fill: transparent; } .col:hover .hit { fill: rgba(255, 255, 255, .045); } .col:hover circle.on { fill: #fff; }
+.tip { position: absolute; pointer-events: none; background: var(--raise); border: 1px solid var(--line2); border-radius: 4px; padding: 6px 10px;
+  font: 12px/1.45 var(--mono); white-space: nowrap; opacity: 0; transform: translate(-50%, -100%); z-index: 3; }
 .tip b { font-weight: 500; }
-.bars { display: grid; grid-template-columns: minmax(120px, auto) 1fr auto; gap: 8px 16px; align-items: center; font-size: 13px; }
-.bars .n { color: var(--dim); text-align: right; }
-.bars svg { height: 10px; width: 100%; }
-.note { font-family: var(--sans); font-size: 12px; color: var(--faint); margin-top: 14px; }
-.foot { margin-top: 96px; padding: 28px 48px 40px; border-top: 1px solid var(--line); font-size: 13px; color: var(--dim); display: flex; gap: 24px; flex-wrap: wrap; }
-.foot span { margin-right: auto; }
+.empty { color: var(--faint); font-size: 12px; padding: 24px 0; }
+
+.bars { display: grid; grid-template-columns: minmax(80px, max-content) minmax(0, 420px) auto auto; justify-content: start; gap: 7px 14px; align-items: center; font-size: 13px; }
+.bars .n { font-family: var(--mono); text-align: right; } .bars .p { font-family: var(--mono); color: var(--faint); min-width: 4ch; text-align: right; font-size: 12px; }
+.bars .l { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.bars svg { height: 12px; width: 100%; max-width: 420px; }
+.latest { font: 10px/1 var(--mono); color: var(--bg); background: var(--text); border-radius: 2px; padding: 2px 4px; margin-left: 6px; letter-spacing: .06em; vertical-align: 1px; }
+.note { color: var(--faint); font-size: 12px; margin-top: 14px; }
+
+/* ---- chips, rows, lists ---- */
+.chip { display: inline-flex; align-items: center; gap: 6px; font: 12px/1.2 var(--mono); color: var(--dim); white-space: nowrap; }
+.chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.chip.ok { color: var(--ok); } .chip.bad { color: var(--crimson); } .chip.warn { color: var(--warn); }
+.chip.flat::before { display: none; }
 .err { color: var(--crimson); font-size: 13px; }
-.jump { display: flex; gap: 20px; margin-top: 20px; font-size: 13px; color: var(--dim); } .jump a { text-decoration: underline; }
-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-th, td { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { font-weight: 500; color: var(--dim); font-size: 12px; }
-td a { text-decoration: underline; text-decoration-color: var(--faint); }
-.ok { color: #8fbf8f; } .bad { color: var(--crimson); } .mute { color: var(--faint); }
-.kv { display: grid; grid-template-columns: minmax(140px, auto) 1fr; gap: 8px 24px; font-size: 13px; }
-.kv span:nth-child(odd) { color: var(--dim); }
-.scroll { overflow-x: auto; }
+.u { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 2px; }
+
+.stats4 { grid-column: span 6; display: grid; gap: 30px 48px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+
+.meter { margin-top: 12px; } .meter svg { display: block; width: 100%; height: auto; }
+
+/* bounty cards */
+.bgrid { display: grid; gap: 0 64px; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); margin-top: 28px; }
+.b { padding: 16px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.b .h { display: flex; align-items: center; gap: 10px; font: 12px/1 var(--mono); color: var(--dim); }
+.b .h .amt { margin-left: auto; color: var(--text); }
+.b h4 { font: 500 16px/1.3 var(--sans); }
+.b .claims { font-size: 12px; color: var(--dim); }
+.b .claims b { font: 500 12px var(--mono); color: var(--text); }
+.b .who { display: inline; margin-left: 6px; } .b .who a { font: 12px var(--mono); color: var(--dim); margin-right: 10px; } .b .who a:hover { color: var(--text); }
+.b .prs { display: flex; flex-wrap: wrap; gap: 4px 22px; font-size: 12px; margin-top: 4px; }
+.b .pr { display: inline-flex; align-items: center; gap: 8px; } .b .pr .by { color: var(--dim); } .b .pr .chip { margin-left: 0; }
+.b .none { color: var(--faint); }
+
+/* pull request feed */
+.feed { max-height: 480px; overflow: auto; }
+.item { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.item:last-child { border-bottom: 0; }
+.item .n { font: 12px var(--mono); color: var(--dim); }
+.item .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.item .by { grid-column: 2; color: var(--faint); font: 11px var(--mono); margin-top: -2px; }
+.item .c { grid-row: 1 / span 2; grid-column: 3; display: flex; gap: 6px; }
+.feed.narrow .item { grid-template-columns: 52px minmax(0, 1fr); } .feed.narrow .item .t { white-space: normal; }
+.feed.narrow .item .c { grid-row: 3; grid-column: 2; margin-top: 3px; }
+
+/* status rows */
+.srow { display: grid; gap: 40px 64px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.st { display: flex; flex-direction: column; gap: 10px; }
+.st .h { display: flex; align-items: center; gap: 8px; } .st .h h3 { font: 500 13px var(--sans); } .st .h .chip { margin-left: auto; }
+.st .big { font: 500 20px/1.2 var(--mono); letter-spacing: -.02em; }
+.st dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 12px; }
+.st dt { color: var(--faint); } .st dd { color: var(--dim); min-width: 0; overflow-wrap: anywhere; }
+.st .tags { display: flex; gap: 4px; flex-wrap: wrap; }
+
+details.how { max-width: 96ch; }
+details.how summary { cursor: pointer; color: var(--dim); font: 12px var(--mono); letter-spacing: .06em; }
+details.how[open] summary { color: var(--text); margin-bottom: 10px; }
+details.how p { color: var(--dim); max-width: 96ch; line-height: 1.65; } details.how p + p { margin-top: 10px; }
+
+.foot { margin-left: var(--rail-w); padding: 24px 56px 40px; font: 12px var(--mono); color: var(--dim); display: flex; justify-content: center; gap: 24px; flex-wrap: wrap; }
+.foot a:hover { text-decoration: underline; }
+
+@media (max-width: 1100px) { .span-8, .span-6, .span-4 { grid-column: span 6; } #bounty-kpis { grid-column: span 6 !important; } }
 @media (max-width: 860px) {
-  .nav, main { padding-left: 16px; padding-right: 16px; } .nav nav { gap: 16px; }
-  .tiles { grid-template-columns: 1fr 1fr; } .two { grid-template-columns: 1fr; gap: 48px; }
-  .foot { padding: 24px 16px 32px; }
+  .rail { position: sticky; inset: 0 0 auto 0; width: auto; flex-direction: row; align-items: center; gap: 14px; padding: 10px 14px; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+  .rail .env, .fresh { display: none; }
+  .rail nav { flex-direction: row; gap: 2px; } .rail nav a { white-space: nowrap; padding: 6px 8px; } .rail nav a i { display: none; }
+  main, .foot { margin-left: 0; padding-left: 16px; padding-right: 16px; } section { padding-top: 36px; } .sec { margin-bottom: 28px; } .sec h2 { font-size: 24px; } #overview-kpis .v { font-size: 32px; } #overview-kpis { grid-template-columns: 1fr 1fr; }
+  .bars { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; } .bars .p { display: none; } .bars .l { grid-column: 1 / -1; margin-top: 8px; } .bars svg { max-width: none; }
+  .grid { gap: 36px 20px; } .kpi-grid, .stats4 { gap: 24px 20px; grid-template-columns: 1fr 1fr; } .bgrid { grid-template-columns: minmax(0, 1fr); }
 }
 </style>
 </head>
 <body>
-<header class="nav"><a class="word" href="https://local.sybilsolutions.ai/">Sybil AI</a>
-  <nav><a href="https://local.sybilsolutions.ai/models/">Models</a><a href="https://local.sybilsolutions.ai/hardware/">Hardware</a><a href="https://github.com/0xSero/omarchy-local-ai">Plugin</a></nav></header>
-<main>
-  <h1>Dashboard</h1>
-  <p class="sub">Local AI at a glance: what is open, what bounties owe, and who runs it. Live.</p>
-  <div class="jump"><a href="#work">Work</a><a href="#usage">Usage</a><a href="#github">GitHub</a></div>
+<aside class="rail">
+  <a class="brand" href="https://local.sybilsolutions.ai/" aria-label="Sybil AI"><svg viewBox="0 0 22 22" aria-hidden="true"><g fill="#ecEAE6"><circle cx="4" cy="4" r="3"/><circle cx="11" cy="4" r="3"/><circle cx="18" cy="4" r="3"/><circle cx="4" cy="11" r="3"/><circle cx="11" cy="11" r="3"/><circle cx="4" cy="18" r="3"/></g><circle cx="18" cy="18" r="3" fill="#dc143c"/></svg>Sybil AI</a>
+  <div class="env">Local AI</div>
+  <nav id="nav">
+    <a href="#overview"><i></i>Overview</a><a href="#installs"><i></i>Installs</a><a href="#usage"><i></i>Usage</a><a href="#fleet"><i></i>Hardware</a><a href="#app"><i></i>Desktop app</a>
+    <a href="#bounties"><i></i>Bounties</a><a href="#prs"><i></i>Pull requests</a><a href="#marketplace"><i></i>Marketplace</a><a href="#github"><i></i>GitHub</a><a href="#method"><i></i>Method</a>
+  </nav>
+  <div class="fresh">
+    <div><span>Counter</span><b id="t-stats">…</b></div><div><span>App</span><b id="t-app">…</b></div><div><span>Work</span><b id="t-ops">…</b></div><div><span>GitHub</span><b id="t-gh">…</b></div>
+    <div class="links"><a href="https://local.sybilsolutions.ai/models/">Models</a><a href="https://local.sybilsolutions.ai/hardware/">Hardware</a><a href="https://github.com/sybil-solutions/omarchy-local-ai">Plugin</a></div>
+  </div>
+</aside>
 
-  <section id="work"><span class="label">Bounties</span>
-    <div class="tiles" id="bounty" style="margin-top:0"></div>
-    <div class="scroll" style="margin-top:32px"><table id="bounties"></table></div>
+<main>
+  <section id="overview"><div class="sec"><h2>Overview</h2><p>What matters right now</p></div>
+    <div class="grid">
+      <div class="kpi-grid" id="overview-kpis"></div>
+      <div class="card span-6"><header><h3>Needs attention</h3></header><div class="attn" id="attn"><p class="empty">Loading…</p></div></div>
+      <div class="card span-6"><header><h3>Active installs per day</h3><p>checked in that day</p></header><div class="plot" id="c-ov"></div></div>
+    </div>
+  </section>
+
+  <section id="installs"><div class="sec"><h2>Installs</h2><p>One check-in per install per day, since 10 Oct 2026</p></div>
+    <div class="grid">
+      <div class="card span-6"><header><h3>Active installs per day</h3><p>checked in that day</p></header><div class="plot" id="c-active"></div></div>
+      <div class="card span-6"><header><h3>New installs per day</h3><p>first check-in</p></header><div class="plot" id="c-new"></div></div>
+      <div class="card span-12"><header><h3>From install to use</h3><p>share of every install counted</p></header><div class="bars" id="funnel"></div><p class="note" id="funnel-note"></p></div>
+    </div>
+  </section>
+
+  <section id="usage"><div class="sec"><h2>Usage</h2><p>Last 30 days, totals only, from 6.15.0</p></div>
+    <div class="grid">
+      <div class="stats4" id="acts"></div>
+      <div class="card span-6"><header><h3>Models started per day</h3><p>starts that finished</p></header><div class="plot" id="c-starts"></div></div>
+      <div class="card span-6"><header><h3>Agents opened per day</h3><p>sessions opened</p></header><div class="plot" id="c-opened"></div></div>
+    </div>
+  </section>
+
+  <section id="fleet"><div class="sec"><h2>Hardware</h2><p>Installs active in the last 7 days</p></div>
+    <div class="grid">
+      <div class="card span-6"><header><h3>GPUs</h3><p>the card Local AI found</p></header><div class="bars" id="gpus"></div><p class="note" id="cpu"></p></div>
+      <div class="card span-6"><header><h3>Versions</h3><p>what each install runs</p></header><div class="bars" id="versions"></div><p class="note" id="vnote"></p></div>
+    </div>
+  </section>
+
+  <section id="app"><div class="sec"><h2>Desktop app</h2><p>Anonymous reports from apps with usage reporting turned on</p></div>
+    <div class="grid">
+      <div class="stats4" id="app-kpis"></div>
+      <div class="card span-6"><header><h3>Reports per day</h3><p>about one per opted-in app</p></header><div class="plot" id="c-app"></div></div>
+      <div class="card span-6"><header><h3>Models started per day</h3><p>starts that finished</p></header><div class="plot" id="c-app-starts"></div></div>
+      <div class="stats4" id="app-acts"></div>
+      <div class="card span-6"><header><h3>Systems</h3><p>reports in the last 7 days</p></header><div class="bars" id="app-systems"></div></div>
+      <div class="card span-6"><header><h3>Versions</h3><p>reports in the last 7 days</p></header><div class="bars" id="app-versions"></div></div>
+    </div>
+    <p class="note">Reporting is off until someone turns it on in the app's Settings. A report carries no installation id, so these are reports and totals, not people or installs. A version or system with fewer than five reports is shown as Other. Rows are deleted after 35 days.</p>
+  </section>
+
+  <section id="bounties"><div class="sec"><h2>Bounties</h2><p id="bounty-sub">Against the monthly cap</p></div>
+    <div class="grid">
+      <div class="card span-6" id="owed"><div class="kpi"><span class="k">Loading…</span></div></div>
+      <div class="kpi-grid" id="bounty-kpis" style="grid-column: span 3; grid-template-columns: 1fr 1fr"></div>
+    </div>
+    <div class="bgrid" id="bounty-list"></div>
     <p class="note" id="bountynote"></p>
   </section>
 
-  <section><span class="label">Open work</span>
-    <div class="tiles" id="open" style="margin-top:0"></div>
-    <div class="kv" id="status" style="margin-top:32px"></div>
-  </section>
-
-  <section id="usage"><span class="label">Usage</span>
-  <div class="tiles" id="tiles" style="margin-top:0"></div>
-  </section>
-
-  <section><span class="label">Installs</span>
-    <div class="two">
-      <div class="chart" id="active"></div>
-      <div class="chart" id="new"></div>
+  <section id="prs"><div class="sec"><h2>Pull requests</h2><p>Open work, rebuilt hourly</p></div>
+    <div class="grid">
+      <div class="kpi-grid" id="open"></div>
+      <div class="card span-8"><header><h3>Registry</h3><p id="reg-sub"></p></header><div class="feed" id="reg-feed"></div></div>
+      <div class="card span-4"><header><h3>Check status</h3><p>registry PRs</p></header><div class="bars" id="reg-bars"></div>
+        <header style="margin-top:22px"><h3>Plugin</h3><p id="plg-sub"></p></header><div class="feed narrow" id="plg-feed" style="max-height:260px"></div></div>
     </div>
   </section>
 
-  <section><span class="label">Last 30 days</span>
-    <div class="tiles" id="acts" style="margin-top:0"></div>
-    <div class="two" style="margin-top:40px">
-      <div class="chart" id="starts"></div>
+  <section id="marketplace"><div class="sec"><h2>Marketplace</h2><p>Release, review and listing</p></div>
+    <div class="srow" id="status"></div>
+  </section>
+
+  <section id="github"><div class="sec"><h2>GitHub</h2><p>Recorded daily by the traffic workflow</p></div>
+    <div class="grid">
+      <div class="kpi-grid" id="gh"></div>
+      <div class="card span-6"><header><h3>Stars gained per day</h3><p id="stars-sub">total stars in the tooltip</p></header><div class="plot" id="c-stars"></div></div>
+      <div class="card span-6"><header><h3>Clones per day</h3><p>each plugin add or update</p></header><div class="plot" id="c-clones"></div></div>
     </div>
   </section>
 
-  <section><span class="label">This week</span>
-    <div class="two">
-      <div class="chart"><h3>GPUs</h3><p>Installs active in the last 7 days, by the card Local AI found</p><div class="bars" id="gpus"></div><div class="note" id="cpu"></div></div>
-      <div class="chart"><h3>Versions</h3><p>The version each of those installs runs</p><div class="bars" id="versions"></div></div>
-    </div>
-  </section>
-
-  <section id="github"><span class="label">GitHub and the marketplace</span>
-    <div class="tiles" id="gh" style="margin-top:0"></div>
-    <div class="two" style="margin-top:40px">
-      <div class="chart" id="stars"></div>
-      <div class="chart" id="clones"></div>
-    </div>
-  </section>
-
-  <section><span class="label">How it is counted</span>
-    <p class="sub" style="margin:0">Every 12 hours the plugin sends a random install id, its version, the cards it found, how many models run, whether a model has ever answered on it, and since its last check-in how many models it started, how many starts failed, how many agents it opened and how many models it downloaded. Totals only: never which model, agent or folder. Actions wait on the machine until a check-in arrives, so none are lost or sent twice. No address or user agent is stored. "Ran a model, ever" counts installs where a model has answered (6.15.0 and later, including models run before updating) or one was running at a check-in. Turn it off with <code>omarchy-local-ai set ping off</code>. Counting began with 6.13.0 on 10 Oct 2026, so older installs that have not updated are not here. GitHub numbers are recorded daily by the plugin's <a href="https://github.com/0xSero/omarchy-local-ai/tree/stats/traffic" style="text-decoration:underline">traffic workflow</a>.</p>
+  <section id="method"><div class="sec"><h2>Method</h2><p>How it is counted</p></div>
+    <details class="how" open><summary>What an install sends, and what the numbers mean</summary>
+      <p>The Omarchy plugin, versions 6.x (from 7.0 the plugin is the panel of the Local AI app and sends nothing): every 12 hours it sends a random install id, its version, the cards it found, how many models run, whether a model has ever answered on it, and since its last check-in how many models it started, how many starts failed, how many agents it opened and how many models it downloaded. Totals only: never which model, agent or folder. Actions wait on the machine until a check-in arrives, so none are lost or sent twice. No address or user agent is stored.</p>
+      <p>"Ran a model, ever" counts installs where a model has answered (6.15.0 and later, including models run before updating) or one was running at a check-in. Turn counting off with <code>omarchy-local-ai set ping off</code>. Counting began with 6.13.0 on 10 Oct 2026, so older installs that have not updated are not here. The crimson dot is today, still counting. GitHub numbers are recorded daily by the plugin's <a class="u" href="https://github.com/sybil-solutions/omarchy-local-ai/tree/stats/traffic">traffic workflow</a>.</p>
+    </details>
+    <details class="how" open><summary>What the desktop app sends</summary>
+      <p>Nothing, until usage reporting is turned on in the app's Settings. Then about once a day it sends its version, its system (Linux, macOS or Windows), how many models run, whether a model has run since reporting was turned on, and since its last report how many models it started, how many starts failed, how many agents it opened and how many models it downloaded. Never a prompt, a model or agent name, a folder, hardware or a machine name.</p>
+      <p>Each report carries a new one-time id that only stops a retry being counted twice. There is no installation id, so one day's report cannot be tied to another day's and no number here counts people. No address or user agent is stored, and rows are deleted after 35 days. <code>DO_NOT_TRACK=1</code> forces reporting off.</p>
+    </details>
   </section>
 </main>
-<footer class="foot"><span id="updated">Loading…</span><a href="/v1/local-ai/stats">JSON</a><a href="https://raw.githubusercontent.com/sybil-solutions/local-ai-registry/ops/ops.json">Work JSON</a><a href="https://github.com/0xSero/omarchy-local-ai/tree/main/usage">Source</a></footer>
+<footer class="foot"><a href="/v1/local-ai/stats">Counter JSON</a><a href="/v1/local-ai-app/stats">App JSON</a><a href="https://raw.githubusercontent.com/sybil-solutions/local-ai-registry/ops/ops.json">Work JSON</a><a href="https://github.com/sybil-solutions/omarchy-local-ai/tree/main/usage">Source</a></footer>
 
 <script>
-const RAW = "https://raw.githubusercontent.com/0xSero/omarchy-local-ai/stats/traffic/";
+// The counter is read from this origin when served by the worker, and from the public address when the file is opened elsewhere.
+const API = location.hostname === "usage.sybilsolutions.ai" ? "" : "https://usage.sybilsolutions.ai";
+const RAW = "https://raw.githubusercontent.com/sybil-solutions/omarchy-local-ai/stats/traffic/";
+const OPS = "https://raw.githubusercontent.com/sybil-solutions/local-ai-registry/ops/ops.json";
+const REG = "sybil-solutions/local-ai-registry", MKT = "omacom/omarchy-plugin-marketplace";
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => (n ?? 0).toLocaleString("en-US");
+const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0) + "%";
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+const DAY = 864e5;
 const short = (d) => new Date(d + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-const get = (u) => fetch(u).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u + " " + r.status))));
+const get = (u) => fetch(u).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u.replace(/^https:\/\/[^/]+/, "") + " " + r.status))));
+const ago = (iso) => {
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  return s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + " min ago" : s < 129600 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " d ago";
+};
+const link = (repo, n, kind = "issues") => `<a class="u mono" href="https://github.com/${repo}/${kind}/${n}">#${n}</a>`;
+const user = (u) => `<a href="https://github.com/${encodeURIComponent(u)}">${esc(u)}</a>`;
+const chip = (tone, text, flat) => `<span class="chip ${tone}${flat ? " flat" : ""}">${esc(text)}</span>`;
+const checkChip = (c) => (c === "passing" ? chip("ok", "passing") : c === "failing" ? chip("bad", "failing") : chip("", "no checks"));
 
-function tiles(el, items) {
-  el.innerHTML = items.map(([n, l, hot]) => `<div class="tile${hot ? " hot" : ""}"><b>${fmt(n)}</b><span>${l}</span></div>`).join("");
-}
+const S = { stats: null, app: null, ops: null, gh: null, err: {} };
 
-// One column of dots per day, at least 30 days wide. A dot is worth `per`; a remainder shows as a small shading dot on
-// top; the last day is crimson. Days before the series begins are left blank, not drawn as zero.
-function columns(el, title, sub, series, value, tip) {
-  const pad = Math.max(0, 30 - series.length), first = new Date(series[0].day + "T00:00:00Z").getTime();
-  const days = [...Array.from({ length: pad }, (_, i) => ({ day: new Date(first - (pad - i) * 864e5).toISOString().slice(0, 10), blank: true })), ...series];
-  const rows = 12, max = Math.max(1, ...series.map(value)), per = Math.max(1, Math.ceil(max / rows));
-  const W = 10, H = 10, w = days.length * W, h = rows * H;
+/* ---- dots ---------------------------------------------------------------------------------------------------------
+   One column of dots per day. A dot is worth `per`; a remainder shows as a small shading dot on top; the last day (today,
+   still counting) is crimson. Days before the series begins are left blank, not drawn as zero. */
+function plot(series, value, { rows, min = 0, W = 10, big = 3.4, small = 1.9, dust = 1, last = true }) {
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const pad = Math.max(0, min - series.length), first = new Date(series[0].day + "T00:00:00Z").getTime();
+  const days = [...Array.from({ length: pad }, (_, i) => ({ day: new Date(first - (pad - i) * DAY).toISOString().slice(0, 10), blank: true })), ...series];
+  const max = Math.max(1, ...series.map(value)), per = Math.max(1, Math.ceil(max / rows)), h = rows * W;
   let svg = "";
   days.forEach((d, i) => {
-    if (d.blank) return;
-    const v = value(d), full = Math.floor(v / per), part = v % per;
-    const last = i === days.length - 1, cx = i * W + W / 2;
-    let dots = `<rect x="${i * W}" y="0" width="${W}" height="${h}" fill="transparent"/>`;
+    if (d.blank) {
+      let ghost = "";
+      for (let k = 0; k < rows; k++) ghost += `<circle cx="${i * W + W / 2}" cy="${h - k * W - W / 2}" r="${dust * .7}" fill="var(--line)"/>`;
+      svg += ghost; return;
+    }
+    const v = value(d), full = Math.floor(v / per), part = v % per, hot = last && d.day === todayKey, cx = i * W + W / 2;
+    let dots = `<rect class="hit" x="${i * W}" y="0" width="${W}" height="${h}"/>`;
     for (let k = 0; k < rows; k++) {
-      const cy = h - k * H - H / 2;
-      if (k < full) dots += `<circle class="on" cx="${cx}" cy="${cy}" r="3.4" fill="${last ? "var(--crimson)" : "var(--text)"}"/>`;
-      else if (k === full && part) dots += `<circle cx="${cx}" cy="${cy}" r="1.9" fill="var(--shade)"/>`;
-      else dots += `<circle cx="${cx}" cy="${cy}" r="1" fill="var(--line)"/>`;
+      const cy = h - k * W - W / 2;
+      if (k < full) dots += `<circle class="on" cx="${cx}" cy="${cy}" r="${big}" fill="${hot ? "var(--crimson)" : "var(--text)"}"/>`;
+      else if (k === full && part) dots += `<circle cx="${cx}" cy="${cy}" r="${small}" fill="var(--shade)"/>`;
+      else dots += `<circle cx="${cx}" cy="${cy}" r="${dust}" fill="var(--line2)"/>`;
     }
     svg += `<g class="col" data-i="${i}">${dots}</g>`;
   });
-  el.innerHTML = `<h3>${title}</h3><p>${sub} · one dot = ${fmt(per)}</p>
-    <svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${title}">${svg}</svg>
-    <div class="axis"><span>${pad ? "counting began " + short(series[0].day) : short(days[0].day)}</span><span>${short(days[days.length - 1].day)}</span></div><div class="tip"></div>`;
-  const t = el.querySelector(".tip"), s = el.querySelector("svg");
-  s.addEventListener("mousemove", (e) => {
-    const g = e.target.closest(".col"); if (!g) return;
-    const d = days[+g.dataset.i]; if (d.blank) return;
-    const r = s.getBoundingClientRect(), box = el.getBoundingClientRect();
-    t.innerHTML = tip(d); t.style.opacity = 1;
-    t.style.left = (r.left - box.left + ((+g.dataset.i + 0.5) / days.length) * r.width) + "px"; t.style.top = (r.top - box.top - 6) + "px";
-  });
-  s.addEventListener("mouseleave", () => (t.style.opacity = 0));
+  return { days, per, max, pad, w: days.length * W, h, svg };
 }
 
-// A row of dots per entry, scaled to the largest.
-function bars(el, entries) {
-  const max = Math.max(1, ...entries.map((e) => e[1])), n = 40;
-  el.innerHTML = entries.map(([k, v]) => {
-    const on = Math.max(1, Math.round((v / max) * n));
-    let c = ""; for (let i = 0; i < n; i++) c += `<circle cx="${i * 10 + 5}" cy="5" r="${i < on ? 3.4 : 1}" fill="${i < on ? "var(--text)" : "var(--line)"}"/>`;
-    return `<span>${k}</span><svg viewBox="0 0 ${n * 10} 10" preserveAspectRatio="xMinYMid meet">${c}</svg><span class="n">${fmt(v)}</span>`;
+function columns(el, series, value, tip, o = {}) {
+  if (!series || !series.length) { el.innerHTML = `<p class="empty">No data yet.</p>`; return; }
+  const p = plot(series, value, { rows: 10, min: 30, ...o });
+  const todayKey = new Date().toISOString().slice(0, 10);
+  el.innerHTML = `<svg viewBox="0 0 ${p.w} ${p.h}" role="img" aria-label="${esc(o.label || "Daily chart")}">${p.svg}</svg>
+    <div class="axis"><span>${p.pad ? "counting began " + short(series[0].day) : short(p.days[0].day)}</span><span>1 dot = ${fmt(p.per)}</span><span>${short(p.days[p.days.length - 1].day)}</span></div><div class="tip"></div>`;
+  const t = el.querySelector(".tip"), s = el.querySelector("svg");
+  s.addEventListener("pointermove", (e) => {
+    const g = e.target.closest(".col"); if (!g) return;
+    const d = p.days[+g.dataset.i], r = s.getBoundingClientRect(), box = el.getBoundingClientRect();
+    t.innerHTML = tip(d) + (d.day === todayKey ? `<br><span style="color:var(--faint)">today, still counting</span>` : "");
+    const x = r.left - box.left + ((+g.dataset.i + 0.5) / p.days.length) * r.width, half = t.offsetWidth / 2;
+    t.style.left = Math.min(Math.max(x, half), box.width - half) + "px"; t.style.top = (r.top - box.top - 8) + "px"; t.style.opacity = 1;
+  });
+  s.addEventListener("pointerleave", () => (t.style.opacity = 0));
+}
+
+// A row of dots per entry, scaled to the largest (or to `total`).
+function bars(el, entries, total, toTotal = false) {
+  const max = toTotal ? total : Math.max(1, ...entries.map((e) => e[1])), n = 40;
+  el.innerHTML = entries.map(([k, v, color, extra = ""]) => {
+    const on = v ? Math.max(1, Math.round((v / max) * n)) : 0, c = color || "var(--text)";
+    let d = ""; for (let i = 0; i < n; i++) d += `<circle cx="${i * 10 + 5}" cy="5" r="${i < on ? 3.4 : 1}" fill="${i < on ? c : "var(--line2)"}"/>`;
+    return `<span class="l">${esc(k)}${extra}</span><svg viewBox="0 0 ${n * 10} 10" preserveAspectRatio="xMinYMid meet" aria-hidden="true">${d}</svg><span class="n">${fmt(v)}</span><span class="p">${total ? pct(v, total) : ""}</span>`;
   }).join("");
+}
+
+function kpi(items) {
+  return items.map(({ k, v, d = "", hot, unit }) =>
+    `<div class="card kpi${hot ? " hot" : ""}"><span class="k">${k}</span><span class="v">${v}${unit ? `<small>${unit}</small>` : ""}</span><span class="d">${d}</span></div>`).join("");
 }
 
 // The plugin's hardware ids, read as names: rtx-4090-24gb -> RTX 4090 24 GB.
 const card = (id) => id.replace(/-(\d+)gb/, " $1 GB").replace(/-/g, " ").replace(/\b(rtx|rx|gb|dgx|xt|xtx|ecc)\b/gi, (m) => m.toUpperCase()).replace(/\b([a-z])/g, (m) => m.toUpperCase()).replace(/\bTI\b/g, "Ti");
 
-function fill90(daily) {
-  // the counter has fewer than 90 days; show from its first day, with missing days as zero
+// The counter has fewer than 90 days; show from its first day, with missing days as zero.
+function fill(daily) {
   if (!daily.length) return [];
-  const out = [], start = new Date(daily[0].day + "T00:00:00Z"), end = new Date(daily[daily.length - 1].day + "T00:00:00Z");
-  const by = Object.fromEntries(daily.map((d) => [d.day, d]));
-  for (let t = start; t <= end; t = new Date(t.getTime() + 864e5)) { const k = t.toISOString().slice(0, 10); out.push(by[k] ?? { day: k, active: 0, running: 0, new: 0, started: 0, failed: 0, opened: 0 }); }
+  const out = [], by = Object.fromEntries(daily.map((d) => [d.day, d])), end = new Date(daily[daily.length - 1].day + "T00:00:00Z");
+  for (let t = new Date(daily[0].day + "T00:00:00Z"); t <= end; t = new Date(t.getTime() + DAY)) {
+    const k = t.toISOString().slice(0, 10);
+    out.push(by[k] ?? { day: k, active: 0, running: 0, new: 0, started: 0, failed: 0, opened: 0 });
+  }
   return out;
 }
 
-get("/v1/local-ai/stats").then((u) => {
-  const i = u.installs;
-  tiles($("tiles"), [[i.installs, "installs counted"], [i.launched, "ran a model, ever"], [i.today, "active today", true], [i.week, "active this week"]]);
-  tiles($("acts"), [[i.monthStarted, "models started"], [i.monthFailed, "starts that failed"], [i.monthOpened, "agents opened"], [i.monthDownloaded, "models downloaded"]]);
-  const days = fill90(u.daily);
-  columns($("active"), "Active installs per day", "Installs that checked in that day", days, (d) => d.active, (d) => `<b>${short(d.day)}</b> · ${fmt(d.active)} active · ${fmt(d.running)} running a model`);
-  columns($("starts"), "Models started per day", "Starts that finished, from 6.15.0", days, (d) => d.started ?? 0, (d) => `<b>${short(d.day)}</b> · ${fmt(d.started)} started · ${fmt(d.failed)} failed · ${fmt(d.opened)} agents opened`);
-  columns($("new"), "New installs per day", "First check-in of an install", days, (d) => d.new, (d) => `<b>${short(d.day)}</b> · ${fmt(d.new)} new`);
-  const hw = Object.entries(u.week.hardware), cpu = u.week.hardware["x86-64-avx2-cpu"] ?? 0;
-  bars($("gpus"), hw.filter(([k]) => k !== "x86-64-avx2-cpu" && k !== "none").slice(0, 12).map(([k, v]) => [card(k), v]));
-  $("cpu").textContent = `${fmt(cpu)} installs also found an AVX2 CPU, reported next to any GPU. ${fmt(u.week.hardware.none ?? 0)} found no supported hardware.`;
-  bars($("versions"), Object.entries(u.week.versions).slice(0, 8));
-  $("updated").textContent = "Updated " + new Date(u.updated).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
-}).catch((e) => { $("tiles").outerHTML = `<p class="err">Could not load the counter: ${e.message}</p>`; });
+/* ---- sections: each draws what it can from what has arrived ----------------------------------------------------- */
+function failed(el, what) { el.innerHTML = `<p class="err">Could not load ${what}: ${esc(S.err[what])}</p>`; }
 
-Promise.all([get(RAW + "summary.json"), get(RAW + "stars-daily.json"), get(RAW + "clones-daily.json")]).then(([s, stars, clones]) => {
-  tiles($("gh"), [[s.repo.stars, "stars"], [s.clones.uniques_14d, "unique clones, 14 days"], [s.marketplace?.views, "marketplace views"], [s.marketplace?.hearts, "marketplace hearts"]]);
-  columns($("stars"), "Stars", "Total stars, each day", stars, (d) => d.count, (d) => `<b>${short(d.day)}</b> · ${fmt(d.count)} stars · ${fmt(d.forks)} forks`);
-  columns($("clones"), "Clones per day", "Each plugin add or update is a clone", clones.slice(-45), (d) => d.count, (d) => `<b>${short(d.day)}</b> · ${fmt(d.count)} clones · ${fmt(d.uniques)} unique`);
-}).catch((e) => { $("gh").outerHTML = `<p class="err">Could not load GitHub numbers: ${e.message}</p>`; });
-// Open work, rebuilt hourly by the registry's ops workflow
-const OPS = "https://raw.githubusercontent.com/sybil-solutions/local-ai-registry/ops/ops.json";
-const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
-const gh = (repo, n, kind = "issues") => `<a href="https://github.com/${repo}/${kind}/${n}">#${n}</a>`;
-const REG = "sybil-solutions/local-ai-registry", PLG = "0xSero/omarchy-local-ai", MKT = "omacom/omarchy-plugin-marketplace";
-const tone = (c) => (c === "passing" || c === "merged" ? "ok" : c === "failing" ? "bad" : "mute");
-get(OPS).then((o) => {
+function drawStats() {
+  if (S.err.counter) { for (const id of ["overview-kpis", "acts"]) failed($(id), "counter"); for (const id of ["c-active", "c-new", "funnel", "c-starts", "c-opened", "gpus", "versions"]) failed($(id), "counter"); return; }
+  const u = S.stats; if (!u) return;
+  const i = u.installs, days = fill(u.daily);
+  drawOverview();
+  columns($("c-ov"), days, (d) => d.active, (d) => `<b>${short(d.day)}</b> · ${fmt(d.active)} active · ${fmt(d.running)} running a model`, { label: "Active installs per day" });
+
+  columns($("c-active"), days, (d) => d.active, (d) => `<b>${short(d.day)}</b> · ${fmt(d.active)} active · ${fmt(d.running)} running a model`, { label: "Active installs per day" });
+  columns($("c-new"), days, (d) => d.new, (d) => `<b>${short(d.day)}</b> · ${fmt(d.new)} new`, { label: "New installs per day" });
+  bars($("funnel"), [
+    ["Installs counted", i.installs], ["Active this week", i.week], ["Active this month", i.month],
+    ["Ran a model, ever", i.launched, "var(--crimson)"], ["Used this month", i.monthUsed], ["Running a model at a check-in, this month", i.monthRunning],
+  ], i.installs, true);
+  $("funnel-note").textContent = "“Used” is a model started, an agent opened, or a model running at a check-in; “ran a model, ever” includes models run before updating to 6.15.0.";
+
+  const tries = i.monthStarted + i.monthFailed;
+  $("acts").innerHTML = kpi([
+    { k: "Models started", v: fmt(i.monthStarted), d: "last 30 days" },
+    { k: "Starts that failed", v: fmt(i.monthFailed), d: tries ? pct(i.monthStarted, tries) + " of starts succeeded" : "no starts yet" },
+    { k: "Agents opened", v: fmt(i.monthOpened), d: "last 30 days" },
+    { k: "Models downloaded", v: fmt(i.monthDownloaded), d: "last 30 days" },
+  ]);
+  columns($("c-starts"), days, (d) => d.started ?? 0, (d) => `<b>${short(d.day)}</b> · ${fmt(d.started)} started · ${fmt(d.failed)} failed`, { label: "Models started per day" });
+  columns($("c-opened"), days, (d) => d.opened ?? 0, (d) => `<b>${short(d.day)}</b> · ${fmt(d.opened)} agents opened`, { label: "Agents opened per day" });
+
+  const hw = u.week.hardware, cpu = hw["x86-64-avx2-cpu"] ?? 0, gpus = Object.entries(hw).filter(([k]) => k !== "x86-64-avx2-cpu" && k !== "none");
+  bars($("gpus"), gpus.slice(0, 12).map(([k, v]) => [card(k), v]), i.week);
+  $("cpu").textContent = `${fmt(gpus.length)} card kinds seen. ${fmt(cpu)} installs also found an AVX2 CPU, reported next to any GPU. ${fmt(hw.none ?? 0)} found no supported hardware.`;
+  drawVersions();
+  $("t-stats").textContent = ago(u.updated);
+}
+
+function drawVersions() {
+  if (!S.stats) return;
+  const v = Object.entries(S.stats.week.versions), latest = S.ops?.plugin?.version, n = S.stats.installs.week;
+  bars($("versions"), v.slice(0, 8).map(([k, c]) => [k, c, null, k === latest ? '<span class="latest">LATEST</span>' : ""]), n);
+  const behind = latest ? v.filter(([k]) => k !== latest).reduce((a, [, c]) => a + c, 0) : 0;
+  $("vnote").textContent = latest ? `${fmt(n - behind)} of ${fmt(n)} active installs run the latest release, ${latest}.` : "";
+}
+
+function drawOverview() {
+  const i = S.stats?.installs, o = S.ops, k = [];
+  if (i) k.push({ k: "Installs counted", v: fmt(i.installs), d: `${fmt(i.week)} active this week` }, { k: "Active today", v: fmt(i.today), d: "checked in since midnight UTC", hot: true }, { k: "Ran a model, ever", v: fmt(i.launched), d: pct(i.launched, i.installs) + " of installs" });
+  if (o) k.push({ k: "Bounties owed", v: "$" + fmt(o.bounty.owed), d: `of $${fmt(o.bounty.cap)} cap · ${fmt(o.bounty.open)} open` });
+  if (k.length) $("overview-kpis").innerHTML = kpi(k);
+  attention();
+}
+
+// What to look at first, worked out from the numbers on the other pages: worst first.
+function attention() {
+  const items = [], i = S.stats?.installs, o = S.ops, n = (c, one, many) => `${fmt(c)} ${c === 1 ? one : many}`;
+  if (o) {
+    const mk = o.marketplace, l = mk.listing, r = o.registry, ready = o.bounty.list.filter((x) => x.prs.some((p) => p.state === "open" && p.checks === "passing")).length;
+    if (mk.migration.mergeable === "conflicting") items.push(["bad", `Marketplace migration PR #${mk.migration.pr} has merge conflicts`, "Mergeable: conflicting", "#marketplace"]);
+    if (r.failing) items.push(["bad", `${n(r.failing, "registry PR has", "registry PRs have")} failing checks`, `${fmt(r.passing)} pass, ${fmt(r.drafts)} are drafts`, "#prs"]);
+    if (!l.error && l.version !== o.plugin.version) items.push(["warn", `Marketplace listing is ${l.version}, latest release is ${o.plugin.version}`, `Install button is ${l.installAvailable ? "on" : "off"}`, "#marketplace"]);
+    if (ready) items.push(["ok", `${n(ready, "bounty has", "bounties have")} an open PR with passing checks`, "Ready to review", "#bounties"]);
+  }
+  if (i) {
+    const tries = i.monthStarted + i.monthFailed;
+    if (tries >= 10 && i.monthFailed / tries > 0.2) items.push(["warn", `${fmt(i.monthFailed)} of ${fmt(tries)} model starts failed in 30 days`, pct(i.monthFailed, tries) + " failure rate", "#usage"]);
+  }
+  const miss = [S.err.counter && "the counter", S.err.work && "open work"].filter(Boolean);
+  if (!S.stats && !S.ops && !miss.length) return;
+  const rank = { bad: 0, warn: 1, ok: 2 };
+  items.sort((a, b) => rank[a[0]] - rank[b[0]]);
+  $("attn").innerHTML = (items.length ? items.map(([t, text, why, href]) => `<a href="${href}"><span><i class="dot ${t}"></i>${esc(text)}</span><span class="go">View →</span><span class="why">${esc(why)}</span></a>`).join("") : miss.length ? "" : '<p class="empty">Nothing needs attention.</p>') + (miss.length ? `<p class="err">Could not load ${miss.join(" or ")}.</p>` : "");
+}
+
+// The desktop app's own anonymous reports. They share nothing with the plugin's counter, so either can load without the other.
+const SYSTEMS = { linux: "Linux", darwin: "macOS", win32: "Windows" };
+function drawApp() {
+  if (S.err.app) { for (const id of ["app-kpis", "c-app", "c-app-starts", "app-systems", "app-versions"]) failed($(id), "app"); return; }
+  const u = S.app; if (!u) return;
+  const r = u.reports, days = fill(u.daily), tries = r.monthStarted + r.monthFailed;
+  $("app-kpis").innerHTML = kpi([
+    { k: "Reports today", v: fmt(r.today), d: "since midnight UTC", hot: true },
+    { k: "Running a model", v: fmt(r.runningToday), d: "of today's reports" },
+    { k: "Have run a model", v: fmt(r.launchedToday), d: "of today's reports" },
+    { k: "Reports this week", v: fmt(r.week), d: "last 7 days, not people" },
+  ]);
+  columns($("c-app"), days, (d) => d.active, (d) => `<b>${short(d.day)}</b> · ${fmt(d.active)} reports · ${fmt(d.running)} running a model`, { label: "Desktop app reports per day" });
+  columns($("c-app-starts"), days, (d) => d.started ?? 0, (d) => `<b>${short(d.day)}</b> · ${fmt(d.started)} started · ${fmt(d.failed)} failed · ${fmt(d.opened)} agents opened`, { label: "Models started per day by the desktop app" });
+  $("app-acts").innerHTML = kpi([
+    { k: "Models started", v: fmt(r.monthStarted), d: "last 30 days" },
+    { k: "Starts that failed", v: fmt(r.monthFailed), d: tries ? pct(r.monthStarted, tries) + " of starts succeeded" : "no starts yet" },
+    { k: "Agents opened", v: fmt(r.monthOpened), d: "last 30 days" },
+    { k: "Models downloaded", v: fmt(r.monthDownloaded), d: "last 30 days" },
+  ]);
+  const rows = (el, o, name) => { const e = Object.entries(o); if (e.length) bars(el, e.map(([k, v]) => [name(k), v]), r.week); else el.innerHTML = '<p class="empty">No reports yet.</p>'; };
+  rows($("app-systems"), u.week.systems, (k) => SYSTEMS[k] ?? k);
+  rows($("app-versions"), u.week.versions, (k) => k);
+  $("t-app").textContent = ago(u.updated);
+}
+
+function drawOps() {
+  if (S.err.work) { for (const id of ["bounty-list", "open", "status", "reg-feed", "owed"]) failed($(id), "work"); return; }
+  const o = S.ops; if (!o) return;
   const b = o.bounty, mon = new Date(b.month + "-01T00:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
-  tiles($("bounty"), [["$" + fmt(b.owed), `owed for ${mon}, of $${fmt(b.cap)}`, true], [b.open, `open bounties ($${fmt(b.openValue)})`], [b.claims, "claims"], [b.prsOpen, "bounty PRs open"]]);
-  $("bounties").innerHTML = "<tr><th>Bounty</th><th>Device</th><th>Claims</th><th>PRs</th><th>Status</th></tr>" + b.list.map((x) => `<tr>
-    <td>${gh(REG, x.issue)}</td><td>${esc(x.device)}</td>
-    <td>${x.claims.map((c) => esc(c.by)).join(", ") || '<span class="mute">none</span>'}</td>
-    <td>${x.prs.map((p) => `${gh(REG, p.pr, "pull")} <span class="${tone(p.state === "open" ? p.checks : p.state)}">${p.state === "open" ? esc(p.checks) : esc(p.state)}</span> ${esc(p.by)}`).join("<br>") || '<span class="mute">none</span>'}</td>
-    <td>${x.paidTo ? `<span class="ok">paid to ${esc(x.paidTo)}, ${esc(x.month)}</span>` : esc(x.state)}</td></tr>`).join("");
+  drawOverview(); drawVersions();
+
+  // bounties against the cap
+  const n = 50, on = Math.min(n, Math.round((b.owed / b.cap) * n)), committed = b.openValue;
+  let m = ""; for (let k = 0; k < n; k++) m += `<circle cx="${k * 10 + 5}" cy="5" r="${k < on ? 3.4 : 2}" fill="${k < on ? "var(--crimson)" : "var(--line2)"}"/>`;
+  $("owed").innerHTML = `<div class="kpi hot"><span class="k">Owed for ${mon}</span><span class="v">$${fmt(b.owed)}<small>of $${fmt(b.cap)} cap</small></span></div>
+    <div class="meter"><svg viewBox="0 0 ${n * 10} 10" preserveAspectRatio="xMinYMid meet" aria-hidden="true">${m}</svg></div>
+    <p class="note">$${fmt(committed)} more is on open bounties, so paying all of them would reach $${fmt(b.owed + committed)}.</p>`;
+  $("bounty-kpis").innerHTML = kpi([
+    { k: "Open bounties", v: fmt(b.open), d: `$${fmt(b.openValue)} on offer` }, { k: "Claims", v: fmt(b.claims), d: "across open bounties" },
+    { k: "Bounty PRs open", v: fmt(b.prsOpen), d: "across open bounties" }, { k: "Cap left", v: "$" + fmt(Math.max(0, b.cap - b.owed)), d: "for " + mon },
+  ]);
+  $("bounty-sub").textContent = `${mon}: $${fmt(b.owed)} of $${fmt(b.cap)}`;
+  $("bounty-list").innerHTML = b.list.map((x) => {
+    const open = x.prs.filter((p) => p.state === "open"), merged = x.prs.filter((p) => p.mergedAt || p.state === "merged"), closed = x.prs.length - open.length - merged.length;
+    const names = x.claims.map((c) => c.by), shown = names.slice(0, 4);
+    const prs = [...open, ...merged].map((p) => `<div class="pr">${link(REG, p.pr, "pull")}<span class="by">${esc(p.by)}</span>${p.mergedAt || p.state === "merged" ? chip("ok", "merged") : checkChip(p.checks)}</div>`).join("");
+    return `<article class="b"><div class="h">${link(REG, x.issue)}<span>${x.paidTo ? chip("ok", "paid to " + x.paidTo + (x.month ? ", " + x.month : "")) : chip("", x.state, true)}</span><span class="amt">$${fmt(x.amount)}</span></div>
+      <h4>${esc(x.device)}</h4>
+      <div class="claims"><b>${fmt(names.length)}</b> ${names.length === 1 ? "claim" : "claims"}${names.length ? `<div class="who">${shown.map(user).join("")}${names.length > 4 ? `<a href="https://github.com/${REG}/issues/${x.issue}">+${names.length - 4}</a>` : ""}</div>` : ""}</div>
+      <div class="prs">${prs || '<span class="none">No open PRs</span>'}${closed ? `<span class="none">${fmt(closed)} closed, not merged</span>` : ""}</div></article>`;
+  }).join("") || '<p class="empty">No bounties open.</p>';
   $("bountynote").textContent = `$50 each. One payout per person per device. At most $${fmt(b.cap)} a month; a month is paid in the first week of the next one. Claim with /attempt on the bounty issue.`;
-  tiles($("open"), [[o.plugin.prs, "plugin PRs"], [o.plugin.issues, "plugin issues"], [o.registry.prs, "registry PRs"], [o.registry.issues, "registry issues"]]);
-  const m = o.marketplace, v = m.verify, l = m.listing;
-  const rows = [
-    ["Plugin", `${esc(o.plugin.version)} released · ${fmt(o.plugin.devAhead)} commits on dev waiting for the next release`],
-    ["Supported", `${fmt(o.devices.kinds)} card kinds · ${fmt(o.devices.recipes)} tested recipes`],
-    ["Registry PRs", `<span class="ok">${fmt(o.registry.passing)} passing</span> · <span class="bad">${fmt(o.registry.failing)} failing</span> · ${fmt(o.registry.drafts)} drafts`],
-    ["Marketplace review", `${gh(MKT, v.issue)} ${esc(v.state)} · ${esc(v.labels.join(", "))} · target ${esc((v.target || "").slice(0, 8))} · last comment ${esc(v.lastBy)} ${v.lastAt ? short(v.lastAt.slice(0, 10)) : ""}`],
-    ["Repository migration", `${gh(MKT, m.migration.pr, "pull")} ${esc(m.migration.state)} · ${esc(m.migration.mergeable)}`],
-    ["Listing", l.error ? `<span class="bad">catalog unreachable</span>` : `${esc(l.version)} · ${esc(l.verificationStatus)} · install button ${l.installAvailable ? "on" : "off"}${/0xSero\//.test(l.repo || "") ? ' · <span class="bad">old repository address</span>' : ""}`],
-  ];
-  $("status").innerHTML = rows.map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join("");
-}).catch((e) => { $("bounty").outerHTML = `<p class="err">Could not load open work: ${esc(e.message)}</p>`; });
+
+  // pull requests
+  $("open").innerHTML = kpi([
+    { k: "Registry PRs", v: fmt(o.registry.prs), d: `${fmt(o.registry.drafts)} ${o.registry.drafts === 1 ? "draft" : "drafts"}` }, { k: "Registry issues", v: fmt(o.registry.issues) },
+    { k: "Plugin PRs", v: fmt(o.plugin.prs), d: `${fmt(o.plugin.drafts)} ${o.plugin.drafts === 1 ? "draft" : "drafts"}` }, { k: "Plugin issues", v: fmt(o.plugin.issues), d: `${fmt(o.plugin.devAhead)} commits on dev unreleased` },
+  ]);
+  const r = o.registry, rest = Math.max(0, r.prs - r.passing - r.failing - r.drafts);
+  bars($("reg-bars"), [["Passing", r.passing, "var(--ok)"], ["Failing", r.failing, "var(--crimson)"], ["Draft", r.drafts, "var(--shade)"], ...(rest ? [["No checks", rest, "var(--faint)"]] : [])], r.prs, true);
+  const item = (repo) => (p) => `<div class="item"><span class="n">${link(repo, p.n, "pull")}</span><span class="t" title="${esc(p.title)}">${esc(p.title)}</span><span class="by">${esc(p.by)}</span><span class="c">${p.draft ? chip("", "draft", true) : ""}${checkChip(p.checks)}</span></div>`;
+  $("reg-sub").textContent = r.list.length === r.prs ? `${fmt(r.prs)} open` : `${fmt(r.prs)} open · ${fmt(r.list.length)} shown`;
+  $("reg-feed").innerHTML = r.list.map(item(REG)).join("") || '<p class="empty" style="padding:18px">None open.</p>';
+  $("plg-sub").textContent = `${fmt(o.plugin.prs)} open`;
+  $("plg-feed").innerHTML = o.plugin.list.map(item("sybil-solutions/omarchy-local-ai")).join("") || '<p class="empty" style="padding:18px">None open.</p>';
+
+  // marketplace
+  const mk = o.marketplace, v = mk.verify, l = mk.listing, behind = !l.error && l.version !== o.plugin.version;
+  const dl = (rows) => `<dl>${rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join("")}</dl>`;
+  const tone = { ok: "ok", warn: "warn", bad: "bad" };
+  $("status").innerHTML = [
+    `<article class="card st"><div class="h"><h3>Release</h3>${chip(tone.ok, "released")}</div><div class="big">${esc(o.plugin.version)}</div>
+      ${dl([["On dev", `${fmt(o.plugin.devAhead)} commits waiting for the next release`], ["Supports", `${fmt(o.devices.kinds)} card kinds · ${fmt(o.devices.recipes)} tested recipes`]])}</article>`,
+    `<article class="card st"><div class="h"><h3>Listing</h3>${l.error ? chip(tone.bad, "catalog unreachable") : chip(l.verificationStatus === "verified" && !behind && l.installAvailable ? tone.ok : tone.warn, l.verificationStatus)}</div><div class="big">${l.error ? "—" : esc(l.version)}</div>
+      ${l.error ? "" : dl([["Latest release", behind ? `<span style="color:var(--warn)">listing is behind ${esc(o.plugin.version)}</span>` : "up to date"],
+        ["Install button", l.installAvailable ? "on" : '<span style="color:var(--warn)">off</span>'],
+        ["Repository", /0xSero\//.test(l.repo || "") ? `<span style="color:var(--crimson)">old address</span> ${esc((l.repo || "").replace(/^https:\/\/github\.com\//, ""))}` : esc((l.repo || "—").replace(/^https:\/\/github\.com\//, ""))]])}</article>`,
+    `<article class="card st"><div class="h"><h3>Marketplace review</h3>${chip(v.state === "open" ? tone.warn : tone.ok, v.state)}</div><div class="big">${link(MKT, v.issue)}</div>
+      <div class="tags">${v.labels.map((x) => chip("", x, true)).join("")}</div>
+      ${dl([["Target", `<span class="mono">${esc((v.target || "").slice(0, 8))}</span>`], ["Last comment", `${esc(v.lastBy)}${v.lastAt ? ", " + ago(v.lastAt) : ""}`]])}</article>`,
+    `<article class="card st"><div class="h"><h3>Repository migration</h3>${chip(mk.migration.mergeable === "conflicting" ? tone.bad : mk.migration.state === "merged" ? tone.ok : tone.warn, mk.migration.mergeable === "conflicting" ? "conflicting" : mk.migration.state)}</div><div class="big">${link(MKT, mk.migration.pr, "pull")}</div>
+      ${dl([["State", esc(mk.migration.state)], ["Mergeable", esc(mk.migration.mergeable)]])}</article>`,
+  ].join("");
+  $("t-ops").textContent = ago(o.updated);
+}
+
+function drawGh() {
+  if (S.err.github) { for (const id of ["gh", "c-stars", "c-clones"]) failed($(id), "github"); return; }
+  if (!S.gh) return;
+  const { sum: s, stars, clones, starGain } = S.gh;
+  drawOverview();
+  $("gh").innerHTML = kpi([
+    { k: "Stars", v: fmt(s.repo.stars), d: `${fmt(s.repo.forks)} forks · ${fmt(s.repo.watchers)} watching` },
+    { k: "Unique clones", v: fmt(s.clones.uniques_14d), d: "last 14 days" },
+    { k: "Marketplace views", v: fmt(s.marketplace?.views) }, { k: "Marketplace hearts", v: fmt(s.marketplace?.hearts) },
+  ]);
+  columns($("c-stars"), starGain, (d) => d.gain, (d) => `<b>${short(d.day)}</b> · +${fmt(d.gain)} · ${fmt(d.count)} stars · ${fmt(d.forks)} forks`, { label: "Stars gained per day" });
+  columns($("c-clones"), clones.slice(-45), (d) => d.count, (d) => `<b>${short(d.day)}</b> · ${fmt(d.count)} clones · ${fmt(d.uniques)} unique`, { min: 45, label: "Clones per day" });
+  $("t-gh").textContent = s.updated ? short(s.updated) : "";
+}
+
+get(API + "/v1/local-ai/stats").then((u) => { S.stats = u; drawStats(); }).catch((e) => { S.err.counter = e.message; drawStats(); attention(); });
+get(API + "/v1/local-ai-app/stats").then((u) => { S.app = u; drawApp(); }).catch((e) => { S.err.app = e.message; drawApp(); });
+get(OPS).then((o) => { S.ops = o; drawOps(); }).catch((e) => { S.err.work = e.message; drawOps(); attention(); });
+Promise.all([get(RAW + "summary.json"), get(RAW + "stars-daily.json"), get(RAW + "clones-daily.json")]).then(([sum, stars, clones]) => {
+  // total stars become a daily gain; the first recorded day has no day before it, so it is not charted
+  const starGain = stars.slice(1).map((d, i) => ({ ...d, gain: Math.max(0, d.count - stars[i].count) }));
+  S.gh = { sum, stars, clones, starGain }; drawGh();
+}).catch((e) => { S.err.github = e.message; drawGh(); });
+
+// one view at a time, chosen by the address; the rail marks the current one
+const links = [...document.querySelectorAll("#nav a")], views = [...document.querySelectorAll("main section")];
+function route() {
+  const id = views.some((v) => v.id === location.hash.slice(1)) ? location.hash.slice(1) : "overview";
+  views.forEach((v) => (v.hidden = v.id !== id));
+  links.forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#" + id));
+  window.scrollTo(0, 0);
+}
+addEventListener("hashchange", route);
+route();
 </script>
 </body>
 </html>

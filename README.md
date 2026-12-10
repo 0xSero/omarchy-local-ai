@@ -1,16 +1,10 @@
 # Local AI for Omarchy
 
-Run a local model on your own GPU or CPU and open a coding agent on it. Local AI picks a model that was tested on your card (NVIDIA, Intel Arc Pro, AMD) or an x86-64 AVX2 CPU, downloads the weights from a pinned Hugging Face revision and checks them, and serves the model in Docker behind a keyed, OpenAI-compatible gateway on a Docker network of its own on this machine. From the bar you open pi, Claude Code, Codex, OpenCode, omp, Crush, Grok, Copilot or Hermes on it in a folder you choose, without editing their config. The panel has two tabs (home: your activity, what runs, your pinned models; models: every model this machine can run, to search, download, start and pin), a hardware page with each card's memory and temperature, a full-screen view with each model's Hugging Face card, keyboard navigation, and can share a running model on your tailnet.
+The Omarchy panel of [Local AI](https://local.sybilsolutions.ai): nine dots in the bar, and under them the app itself at panel size, in its own design. Pick a model, start it, open your coding agent on it, and reach everything in its Settings without opening its window.
 
-![Local AI](preview.png)
+![Local AI in the Omarchy bar: the three picks, a running model, and usage](preview.png)
 
-## Start
-
-```bash
-omarchy plugin add https://github.com/0xSero/omarchy-local-ai --enable
-```
-
-Then open Local AI in the bar and click **Set up Local AI** (once per machine; Omarchy asks for your password), pick a model on the models tab (or just type its name) and **Start** it, and open a coding agent on it. [Install](#install) says what setup does, [Requirements](#requirements) what it needs, and [Remove](#remove) how to take it all back out.
+The panel is a window onto the Local AI app, which does the work. The app picks a model tested on your GPU from the [registry](https://github.com/sybil-solutions/local-ai-registry), downloads and checks its weights, starts it in Docker on `127.0.0.1`, and opens pi, Claude Code, Codex or OpenCode on it. The panel asks the app what the machine is doing and draws the answer; a button is a request to the app.
 
 ## Install
 
@@ -18,176 +12,109 @@ Then open Local AI in the bar and click **Set up Local AI** (once per machine; O
 omarchy plugin add https://github.com/0xSero/omarchy-local-ai --enable
 ```
 
-Open Local AI in the bar and click **Set up Local AI**. A terminal opens and runs two of Omarchy's own commands; Local AI itself runs nothing as root, and adding or updating the plugin never runs setup.
+That is the whole install of the plugin: no build, no setup step, nothing run as root. The dots appear in the bar.
 
-- `omarchy-setup-security-sudoless-docker`, Omarchy's Sudoless Docker: it explains what that means, asks you to confirm, then asks "Password for *you* to turn on Sudoless Docker for Local AI". This login reaches Docker through the new group at once, so Local AI needs no logout or reboot (Omarchy may still suggest one at its next update).
-- NVIDIA only: `omarchy-pkg-add nvidia-container-toolkit`, asking "Password for *you* to install NVIDIA container support for Local AI"; already installed, it asks nothing. The package describes your GPUs to Docker in `/etc/cdi/nvidia.yaml`, which Docker reads when a model starts, so Docker's configuration is untouched and it is not restarted.
-
-If Local AI 6.0-6.4 was ever set up on this machine, by any account, it left two polkit files for that account that let its programs get root without a password. Local AI stops while any are there: the panel shows a red banner, and starting, sharing and setup refuse. Only root can delete them, so Local AI does not; [docs/legacy-polkit.md](docs/legacy-polkit.md) says what they are and gives the commands to run in a terminal. The banner clears by itself once they are gone.
-
-Setup ends by checking what the panel will show. Sharing a model on your tailnet needs you as Tailscale's operator; Omarchy's Tailscale install sets that, and setup tells you when it is not. After setup, starting, stopping, sharing, refreshing and removing never ask for a password. Sudoless Docker is root-equivalent, as Omarchy's own warning says; turn it off in Setup > Security.
+The first time you open it, the panel says **Get the Local AI app** and its button opens [local.sybilsolutions.ai/download](https://local.sybilsolutions.ai/download/), where the app is one line to install for your user. Once the app runs, the panel shows your GPU and its models by itself.
 
 ## Requirements
 
-- Omarchy with the Quattro shell and its bar. Local AI calls Omarchy's own commands: `omarchy-setup-security-sudoless-docker`, `omarchy-pkg-add`, `omarchy-hw-nvidia`, `omarchy-launch-tui`, `omarchy-launch-browser`, `omarchy-notification-send` and `omarchy-cmd-present`.
-- Docker, `jq`, `curl`, `flock`, `sha256sum` and `sha1sum`.
-- A supported GPU (below), or an x86-64 CPU with AVX2 and enough RAM for its recipe. NVIDIA needs the driver and `nvidia-smi`; setup adds the container toolkit. Docker 28 or later (Omarchy ships 29). AMD needs ROCm's `amd-smi`.
-- Optional: Tailscale, to share a model; a Hugging Face token in `~/.cache/huggingface/token`, used for downloads when it exists.
-- Network access to `huggingface.co` (weights), `ghcr.io/sybil-solutions`, historical `ghcr.io/0xsero` pins, and `ghcr.io/ggml-org` (the engine and gateway images, pinned by digest), and `api.github.com` and `raw.githubusercontent.com` (the automatic catalog check), `huggingface.co` again for model cards in full screen, and `usage.sybilsolutions.ai` (the install count, below, only once you allow it).
+- Omarchy with the Quattro shell and its bar. The plugin calls three of Omarchy's own commands, `omarchy-launch-browser`, `omarchy-launch-or-focus` and `omarchy-launch-webapp`, and `wl-copy`.
+- The [Local AI app](https://local.sybilsolutions.ai/download/), running for your user. It is a separate program with its own page, source ([sybil-solutions/local-ai-app](https://github.com/sybil-solutions/local-ai-app)) and removal steps.
+- To start a model, the app needs Docker that your user can reach and an NVIDIA, Intel Arc or AMD card. A machine with none of them runs small models on its processor (x86-64 with AVX2). Where something is missing, the panel says what.
 
-Qwen3.8-Flash-Next on one **Intel Arc Pro B70 32 GB** can keep its routed experts
-and complete n-gram table in host RAM. This recipe needs **128 GB available RAM**
-and **85.14 GB disk**, has a 64K context window, and does not require NVMe.
-It supports images, not video. Its memory and private shared-memory limits are
-carried by the v3 catalog; the panel checks host RAM before starting it.
-Update to **6.13.4 or newer** to get this engine repository in the bundled
-catalog. Automatic catalog refreshes intentionally cannot add a recipe or change
-what one runs; those come with plugin updates.
+The plugin itself needs no network: it talks only to the app on `127.0.0.1`.
 
-## What it does
+## Use
 
-- **Validated models per card, or one across several.** `recipes.json` holds, for each supported hardware kind, every recipe accepted on that exact card or across 2 or 4 of them in [local-ai-registry](https://github.com/sybil-solutions/local-ai-registry): download, load, a correctness check and speed at several context lengths. EXL3 weights on SGLang or vLLM come first and are recommended. The models tab lists every model this machine can run, on whichever of its cards it lands, as one searchable table; home shows the ones you pinned (running or downloading one pins it). A machine with no tested model says so and links the [supported list](https://github.com/sybil-solutions/local-ai-registry/blob/main/supported/README.md).
-- **What the machine needs.** A recipe that keeps experts in system RAM or reads from disk while it serves (Qwen3.8-Flash-Next on a 3090 or a B70) says how much free RAM and disk it needs and whether the models folder must be on NVMe; it is offered only on a machine that has them; the others are listed as too big, saying what is missing. A recipe may also name the CPU threads its engine pins work to.
-- **Weights** are downloaded as you, from the pinned revision, and every file is checked against the hash Hugging Face lists for it before it is used: the SHA-256 of a large (LFS) file, the Git blob SHA-1 of a small one (configs, tokenizers, chat templates, model code). A copy in your Hugging Face cache is reused only when it passes the same check.
-- **Containers.** The engine runs on its own internal Docker network that the host has no address on, shared only with its gateway, with no published port and `no-new-privileges`. A keyed gateway runs as you on the model's own Docker network, speaks the OpenAI, Anthropic and Responses APIs, and logs one line per answer; the tokens, speeds, charts and the activity grid on Home come from that log, summed once per new line rather than on every refresh.
-- **Agents.** pi, Claude Code, Codex, OpenCode, omp, Crush, Grok, Copilot and Hermes open in a terminal, in the folder you pick, pointed at the gateway. Nothing in their own config is touched. A model's details list the agents once, the chosen one checked; on the agents page the chosen one is the default for new models. **Update to <version>** appears when mise or npm has a newer version of the agent. Click the folder row to browse folders inside the panel (click into a folder, or up, then **Use this folder**; recent folders are listed too). **Open** launches the chosen agent from home or the model's page. Agent choices on a running model do not change the default; the last folder picked remains the folder default. Updates use mise when it manages that agent, the native updater for standalone omp, Hermes, Claude Code and OpenCode, or npm for an existing npm installation. Existing sessions keep running.
-- **Share** a running model on your tailnet with `tailscale serve` (tailnet only, still keyed). **Stop sharing** on its page removes that share. Tailscale must be running and logged in. Setup preserves another account’s operator; ask that account to manage sharing. A failed unshare is logged and does not prevent stopping the model.
+- **Bar**: the dots are faint when nothing runs, lit when a model is ready, rippling while one starts, red when one failed. Click for the panel.
+- **Home**: the model and its state over your picture; the three picks (Fast, Balanced, Smart) when nothing runs, each opening to what it can do; speed and tokens while one runs; usage and GPU memory, as you have Home set up in the app. **Run** or **Download** starts the chosen model, **Open** opens your agent on it, and the button beside it chooses another agent. A model that makes something other than text (an image model, from the app's **Images** extension) has no agent and no tokens a second: its one button, **Make images**, opens the app's window on that page.
+- **The menu** (top right) is the app's Settings: the Home screen's blocks and their order, the background, agents (default, install, update, folder, terminal), your other machines (use one, connect one on your Tailscale, add one by address), usage (this run, today, month, all time, by model, and the calendar), and usage reporting. Under Advanced: every model with its page and card, API endpoints and where requests come from, the registry, your Hugging Face token. The version at the bottom opens the app's update.
+- **Extensions** you added in the app (Settings › Extensions, in its window) each have a row at the end of the menu: what it made today, and **Working…** while it is making something. The row opens the app's window on the extension's page; the page itself is not drawn in the panel. A window that is already open is brought forward as it is.
+- **The machine's name** (top left) opens Machines. It is blurred until you point at it.
+- **The square beside the menu** opens the app's own window, for what needs its room: editing a recipe, and adding and cropping your own pictures.
+- **Keys**: Enter presses the main button, Escape closes a screen and then the panel, Up and Down move through the picks.
+- **From a script**: `omarchy-shell sero.local-ai.ui shown` prints what the panel shows, and `omarchy-shell sero.local-ai.ui act "go|usage"` presses a button: `start|<recipe>`, `stop`, `open`, `go|<screen>`, `home`, `full`, `app|<page>`.
 
-Supported: x86-64 AVX2 CPUs (LFM2.5-2.6B in system RAM), NVIDIA RTX 30, 40 and 50 series, RTX A6000, RTX Ada and RTX Pro Blackwell, Intel Arc Pro B70, and AMD Instinct MI300X and Radeon RX 6800 XT (with ROCm's `amd-smi`).
+## Settings
 
-## From a shell
+| Key | Default | |
+|---|---|---|
+| `port` | `18700` | The port the app answers on, if you set `LOCAL_AI_PORT` |
+| `size` | `110` | How large the panel is drawn, in percent. 100 is the size of the app's own window |
 
 ```bash
-bin/omarchy-local-ai setup                    # one-time machine setup
-bin/omarchy-local-ai registry                 # refresh the validated catalog
-bin/omarchy-local-ai forget <recipe>          # remove stopped managed weights
-bin/omarchy-local-ai snapshot                 # what the card draws, as JSON
-bin/omarchy-local-ai run <recipe> <gpu>[,<gpu>] # e.g. run qwen38-27b-exl3-3bpw-rtx3090-sglang-tp1 nvidia:0
-bin/omarchy-local-ai stop <recipe>
-bin/omarchy-local-ai open <recipe>            # the chosen agent on it, in a terminal
-bin/omarchy-local-ai update <agent>           # update the installed harness
-bin/omarchy-local-ai set agent|folder <value> [recipe]
-bin/omarchy-local-ai set ping on|off           # whether this install is counted (off until you turn it on)
-bin/omarchy-local-ai share <recipe> [off]
-bin/omarchy-local-ai log
+omarchy bar set sero.local-ai port 18800 --json
 ```
 
-CPU recipes use system RAM and start without GPU devices. Recipes that offload GPU work into RAM or NVMe remain hardware-specific and list their requirements.
+## Privacy and usage reporting
 
-Each running model's gateway answers at its address on the model's own Docker network, `http://<address>:12434/v1`: the model's page shows it under **this machine**, hidden until clicked, with a copy. The key is in `~/.local/state/omarchy/local-ai/gateway.key`. Send it there and nowhere else, as Local AI itself and the agents it opens do: only Docker assigns addresses on that bridge and no host interface holds them, so no other account on the machine can listen there, while `127.0.0.1:<port>` is free for any account to bind the moment the gateway stops. The gateway's port on `127.0.0.1` (from 12434) carries no key: Local AI only checks there that the gateway is up and that it refuses a request without the key.
+**The plugin sends nothing, to anyone.** It has no counter, no install id and no address of its own to call. From version 7 it no longer pings the install counter that 6.x had.
+
+**The app has one switch, and it is off.** Under **Settings › Usage reporting** (in the panel's menu, or the app's window) you can let the app send one small anonymous report about once a day. Until you turn it on nothing is sent, and nothing from before is counted afterwards. A report is exactly this:
+
+```json
+{"schema": 1, "report": "<fresh one-time id>", "version": "0.7.16", "os": "linux", "running": 1,
+ "launched": true, "actions": {"started": 1, "failed": 0, "opened": 1, "downloaded": 0}}
+```
+
+- There is no installation id. `report` is new for every report and only stops a retry being counted twice, so one day's report cannot be tied to another day's, or to you.
+- Never included: prompts, conversations, model or agent names, token counts, hardware, folders, machine or Tailscale details, credentials.
+- The receiving service keeps those fields and the day, and no address or other header. Rows are deleted after 35 days.
+- Turning the switch off stops a request under way and clears what was waiting. `DO_NOT_TRACK=1` in the app's environment forces it off.
+
+The totals are public at [usage.sybilsolutions.ai](https://usage.sybilsolutions.ai/), in the section **Desktop app**; a version or system with fewer than five reports is shown as Other. The service's source, its tests and what it stores are in [`usage/`](usage).
+
+## Security
+
+What the plugin can reach, all of it:
+
+| | |
+|---|---|
+| Network | One address, the app on `127.0.0.1` (the `port` setting). Nothing else is ever asked |
+| Programs | `omarchy-launch-or-focus` (the app's window; on a page of it, through `omarchy-launch-webapp` with the app's address on `127.0.0.1`, without the key), `omarchy-launch-browser` (a link you press, `http` and `https` only), `wl-copy` (a Copy button) |
+| Files read | `~/.local-ai/config.json` for the app's key, your own picture in `~/.local-ai`, and whether the app's files exist |
+| Files written | None. What you set in the panel is saved by the app |
+
+- **The app's key** is read from a file only you can read, sent only to `127.0.0.1` in a header, and never drawn: the API endpoints screen shows its last four letters, and Copy hands it to `wl-copy` on standard input, not on a command line.
+- **Text from elsewhere is shown as text.** A model's Hugging Face card is stripped to plain text first: no markup, pictures or links from it are followed.
+- **Nothing is installed, started as a service or run as root** by the plugin, when it is added, updated or used.
+
+`node test/model-test.js` checks these from the plugin's own source: the programs it can run, the addresses written in it, and that no button acts when the app is not there. Report a problem privately through the repository's Security tab.
+
+## How it works
+
+| File | What |
+|---|---|
+| `Panel.qml` | The part that lives in the bar: the dots, the popup, and the few things a button may reach for. Reads the app's key and asks `GET /api/state` on `127.0.0.1` |
+| `Model.js` | Plain functions, following the app's own page: the app's answer in, one screen out as a list of rows, and what each button asks of the app |
+| `Body.qml` | Draws a screen in the app's design. It knows nothing of the bar or the app, so it can be drawn anywhere |
+| `fonts/` | Hanken Grotesk, the app's typeface (SIL Open Font License) |
+| `usage/` | The public counter at usage.sybilsolutions.ai (a Cloudflare Worker). Not part of the installed plugin's behaviour |
+
+The plugin holds no model list, starts no containers and stores nothing.
+
+## Coming from 6.x
+
+Version 7 is a different program: 6.x ran models itself, 7 shows the app, which runs them. Before you update, stop your models in the 6.x panel. [docs/from-6.md](docs/from-6.md) says what the app does differently (no keyed gateway, no `tailscale serve` share), how to stay on 6.x, and how to remove what 6.x set up.
+
+## Test
+
+```bash
+make check                     # everything below, and the manifest
+node test/model-test.js        # what every screen says and what every button asks, against a made-up app
+test/render.sh /tmp/screens    # every screen as a PNG, drawn by Qt with no desktop, bar or app
+```
+
+`test/fixtures.js` holds the made-up machines both use.
 
 ## Remove
 
-`bin/omarchy-remove-ai-local` stops this user’s managed models and deletes their containers, engine images, weights and settings. Then `omarchy plugin remove sero.local-ai`.
-
-## Files
-
-| File | Role |
-|---|---|
-| `bin/omarchy-local-ai` | The backend, one bash file |
-| `Model.js` | Pure functions: the snapshot in, the view out |
-| `Panel.qml` | Draws the view and runs the backend's verbs |
-| `recipes.json` | The vendored recipes, one card kind per line (`make sync`) |
-
-`docs/design.md` has the design and `test/all` runs the tests.
-
-### Container boundary
-
-Each engine is on its own internal Docker network, isolated from the host
-(`com.docker.network.bridge.gateway_mode_ipv4=isolated`, Docker 28 and later):
-the host has no address on it and no route to it, so no account on the machine
-can reach the engine, whatever it listens on or whether it checks a key of its
-own. Only the model's gateway joins that network; it is the one way in, and it
-requires the key. A model an older version started is moved to its private
-network while it runs, the first time the panel refreshes after the update.
-
-Images are pinned by SHA-256. The gateway runs as the calling user, with no
-Linux capabilities, a read-only root filesystem, a bounded temporary directory
-and external DNS disabled. Docker service discovery still resolves the engine;
-usage records remain writable in their dedicated directory. Existing containers
-receive these restrictions when stopped and started again.
-
-Model engines still have writable container filesystems; the internal network
-leaves them no outbound network access. Digest pins and build attestations establish image identity; they do
-not make untrusted code safe. Engine restrictions need per-engine hardware
-validation before rollout. Disabling gateway DNS does not block outbound IP
-connections.
-
-### What Local AI sends
-
-Nothing, until you allow it. Home asks once whether to share minimal, anonymous
-usage counts (**No thanks** or **Allow**; either answer is kept, and Settings
-changes it later). An install from before this question is treated as not having
-answered: off until you allow it. Once allowed, to count how many machines use it,
-Local AI sends one small message each time it checks the registry for new models
-(every 12 hours while the bar runs) to
-`https://usage.sybilsolutions.ai/v1/local-ai/ping`:
-
-```json
-{"id": "9f2c…", "version": "6.15.0", "hw": ["rtx-3090"], "running": 1, "launched": true,
- "actions": {"started": 2, "failed": 0, "opened": 1, "downloaded": 1}}
+```bash
+omarchy plugin remove sero.local-ai
 ```
 
-`id` is a random number made on the first message and kept in
-`~/.local/state/omarchy/local-ai/install-id`; it is not derived from the machine
-or you, and Remove deletes it. `hw` lists the card kinds Local AI has recipes for
-that it found, `running` how many models run, `launched` whether a model has ever
-answered on this machine. `actions` are how many models started, starts that
-failed, agents opened and models downloaded since the last message that arrived:
-totals only, never which model, agent or folder. They wait in
-`~/.local/state/omarchy/local-ai/counts.json` until a message arrives, so no
-action is lost or sent twice, and nothing extra is sent when you use Local AI.
-The server keeps those fields and the day, and no IP address or other header.
-Its code, the D1 migrations and the deploy config are in [`usage/`](usage) (the
-worker `local-ai-usage` and its `usage.sybilsolutions.ai` route); the public
-totals are the same worker's `GET /v1/local-ai/stats`.
+That removes the panel and everything it brought. The app, its models and its settings stay; [its own page](https://local.sybilsolutions.ai/download/) says how to remove them.
 
-Turn it on or off in the panel under **Settings** (send usage reports), or with
-`omarchy-local-ai set ping on|off`; `DO_NOT_TRACK=1` in the bar's environment
-keeps it off whatever the setting. Turning it off also deletes the actions not
-yet sent, and nothing is counted while it is off or not yet allowed. A failed or
-refused message changes nothing.
+## Licence
 
-### New models, downloads and removal
-
-New models, and any change to how a model runs, come with plugin updates, which
-the panel offers on home. Between updates, once the catalog is 12 hours old,
-Local AI checks the latest published registry (at most once an hour) and says so
-only when it changed the list; the catalog lives in your cache
-(`~/.cache/omarchy/local-ai/v4`). A refresh can only withdraw, reorder or relabel
-the recipes the plugin ships: each recipe it lists that the plugin's own
-`recipes.json` has (same id, same card kind) becomes that shipped recipe, and only
-its name, family, format, size, score and capability flags are taken from the
-registry, each when it is short plain text, a finite number or a boolean.
-Everything that decides what runs or how an agent is set up (image, launch,
-weights, context, needs and the rest) is always the shipped recipe's, and a recipe
-the plugin does not ship is left out until a plugin update ships it. Downloads are
-pinned to a registry commit, validated before an atomic replacement, and failures
-keep the previous catalog. A catalog an earlier version refreshed is not read; a
-refresh installs a catalog only once the panel can be drawn from it, and a catalog
-that later cannot be read or drawn is skipped for the shipped recipes (the log
-says why) until the next refresh replaces it. A model whose recipe an update withdrew keeps Stop; its download,
-and any folder no recipe here uses, is listed on home under **No longer offered**
-with **Remove**.
-Refreshing does not stop running models or download model weights. Offload
-recipes are offered only when their RAM, disk and storage requirements fit.
-
-A recipe that generates a pack first declares its output budget separately from
-raw weights. Local AI prepares with the pinned serving image, verifies the pack
-and publishes it from private staging. Each reuse is verified. Stop retains the
-completed pack; Remove download removes it only when no managed model uses it.
-The v3 contract supports these operations; research models still require their
-own accepted image, hardware and fidelity evidence before they appear here.
-
-On the models tab, open a model's row to **Start** it, **Download** it without
-starting, **Pin** it to home, or see its details. **Remove download** deletes that model's managed weights after it is stopped;
-shared weights in use by another managed model are protected. The recipe stays
-available to download again. Files in your separate Hugging Face cache are kept,
-so hard-linked files there may continue to occupy disk space.
-
-The equivalent commands are `omarchy-local-ai registry`, `download <recipe> [off]`,
-`pin <recipe> [off]` and `forget <recipe>` (or the plugin's `bin/omarchy-local-ai`).
-
-## License
-
-[MIT](LICENSE). Model-maker marks in `Logos.js` come from [lobe-icons](https://github.com/lobehub/lobe-icons) (MIT) and, for Intel and AMD, [Simple Icons](https://simpleicons.org) (CC0). The agent, model-maker and GPU-maker logos are trademarks of their owners, shown to identify compatibility only; Local AI is not affiliated with or endorsed by any of them.
+MIT (see `LICENSE`). Hanken Grotesk is under the SIL Open Font License (`fonts/OFL.txt`). The Local AI app is a separate program with its own terms.

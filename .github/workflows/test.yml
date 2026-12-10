@@ -7,18 +7,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: plugin
-      # The registry authors recipes.json. Checking it out lets `make check` fail when the copy vendored
-      # here has fallen behind the published export instead of only checking that it parses.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: sybil-solutions/local-ai-registry
-          path: registry
-      - name: The backend against shims, the view model against its snapshots, and the recipes.json checks
-        run: make -C plugin check REGISTRY="$GITHUB_WORKSPACE/registry"
+      # The panel's view model is plain JavaScript and the usage counter's protocol is too: Node is all they need.
+      - name: Every screen and every button against a made-up app, the usage counter's protocol, and the manifest
+        run: make check
       - name: Every script parses
-        run: for f in plugin/bin/* plugin/lib/* plugin/test/*; do bash -n "$f"; done
+        run: for f in test/*.sh; do bash -n "$f"; done
   secrets:
     runs-on: ubuntu-latest
     steps:
