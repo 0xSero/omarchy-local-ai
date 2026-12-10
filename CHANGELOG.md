@@ -4,7 +4,7 @@ Versions follow semver and live in `manifest.json`. Every release is a tag `vX.Y
 
 ## [Unreleased]
 
-## [7.1.0] - 2026-12-04
+## [7.1.0] - 2026-12-10
 
 Local AI for Omarchy is now the panel of the Local AI app (local.sybilsolutions.ai). The app does the work, on Linux, macOS and Windows alike; the plugin shows it in the bar, at panel size, in the app's own design. Coming from 6.x: read [docs/from-6.md](docs/from-6.md) first, and stop your models before you update.
 
