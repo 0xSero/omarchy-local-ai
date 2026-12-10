@@ -15,6 +15,12 @@ const SMART = recipe('nvidia/rtx-4090x2/atlas-70b.vllm.256k', 'Atlas 70B', { car
 const EXTRA = recipe('nvidia/rtx-4090/quill-9b.llama.cpp.64k', 'Quill 9B', { engine: 'llama.cpp', ctx: 65536, think: false, kv: null, tps: 210, smart: 38, speed: { c1: 210, legacy: true }, released: '2026-06-30', sizeGb: 6 });
 const HOSTED = recipe('nvidia/rtx-4090/forge-33b.host.128k', 'Forge 33B', { host: true, approve: 'a1b2c3d', engine: 'SGLang', ctx: 131072, released: '2026-08-07' });
 const BLOCKED = recipe('nvidia/rtx-4090x4/titan-120b.vllm.256k', 'Titan 120B', { cards: 4, ready: false, why: 'Needs 4 GPUs, this machine has 2', released: '2026-11-20' });
+// A model that makes pictures, and the extension it belongs to as the app describes it once added.
+const IMAGE = recipe('nvidia/rtx-4090/lumen-xl.diffusers', 'Lumen XL', { kind: 'image', engine: 'Diffusers', ctx: 0, think: false, tools: false, kv: null, tps: 0, smart: null, speed: {}, released: '2026-10-20', loadS: 50, sizeGb: 13 });
+const IMAGES = { id: 'images', name: 'Images', line: 'Make and edit pictures on your own GPU', version: '1.0.0', added: true, adding: false, kinds: ['image'], pages: [{ id: 'images', label: 'Images', nav: true }],
+  usage: { unit: 'image', label: 'Images' }, home: { button: 'Make images', opens: 'images' }, panel: { button: 'Open Images', opens: 'images' }, made: { today: 3, total: 1284 }, working: 0 };
+const withImages = (more = {}, s = base()) => { s.extensions = [{ ...IMAGES, ...more }]; s.groups[0].more = [IMAGE]; return s; };
+const imageRun = (s = base()) => { s.runs = [running(IMAGE, { kind: 'image', stats: null, apis: [], ctx: null })]; s.free = [1]; s.gpus[0].used = 15300; return s; };
 
 const agents = () => [
   { id: 'pi', name: 'Pi', needs: 'chat', installed: true, version: '1.8.0', latest: '1.8.0', canInstall: true, canUpdate: true, broken: false, site: null, job: null },
@@ -87,6 +93,8 @@ const scenes = [
   ['running-hands', (() => { const s = withRun(); s.background = 'none'; return s; })(), {}],
   ['running-opened', withRun(), { opened: 18801 }],
   ['running-external', withRun({ external: true }), {}],
+  ['running-image', imageRun(withImages()), {}],
+  ['running-image-alone', imageRun(), {}],
   ['starting', withRun({ phase: 'starting', since: NOW - 40000, view: { word: 'Starting', line: 'Loading weights', p: 0.55 } }), {}],
   ['slow', withRun({ phase: 'starting', since: NOW - 6 * 60000, view: { p: 0.9 } }), {}],
   ['downloading', withRun({ phase: 'weights', progress: 0.37, detail: '8.1 of 22 GB · 4 min left' }), {}],
@@ -111,6 +119,7 @@ const scenes = [
   ['run-this', withRun(), { nav: 'runthis', command: 'OPENAI_BASE_URL=http://100.64.0.10:18801/v1 OPENAI_API_KEY=local pi --model meridian-27b', runOnName: 'rack-a' }],
   ['settings', base(), { nav: 'settings' }],
   ['settings-update', edit((s) => { s.app.latest = '0.9.0'; s.app.phase = 'available'; }), { nav: 'settings' }],
+  ['settings-extensions', withImages({ working: 1 }), { nav: 'settings' }],
   ['advanced', base(), { nav: 'advanced', trail: ['settings'] }],
   ['home-edit', base(), { nav: 'home-edit', trail: ['settings'] }],
   ['background', edit((s) => { s.pictures = [{ id: 'aaaaaaaaaaaa', at: 1, name: 'harbour.jpg' }]; }), { nav: 'background', trail: ['settings'] }],
@@ -154,5 +163,5 @@ const scenes = [
   ['notice', base(), { note: 'Local AI did not answer' }],
 ].map(([name, snap, ui, scroll]) => ({ name, snap, ui, scroll: scroll || 0 }));
 
-module.exports = { NOW, base, withRun, remote, edit, scenes, FAST, BALANCED, SMART, EXTRA, HOSTED, BLOCKED, USAGE, ENDS, PEERS, CARD, LOOK };
+module.exports = { NOW, base, withRun, withImages, imageRun, remote, edit, scenes, IMAGE, IMAGES, FAST, BALANCED, SMART, EXTRA, HOSTED, BLOCKED, USAGE, ENDS, PEERS, CARD, LOOK };
 if (require.main === module) require('fs').writeFileSync(process.argv[2], JSON.stringify({ now: NOW, scenes }));

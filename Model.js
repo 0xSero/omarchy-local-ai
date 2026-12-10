@@ -114,6 +114,12 @@ function run(d) {
   var runs = d.runs || [];
   return find(runs, function(r) { return !r.external && r.phase !== 'failed'; }) || find(runs, function(r) { return r.external; }) || runs[0] || null;
 }
+// Whether a run's model writes text. One that makes something else (an image model) belongs to an extension. A copy
+// of the app from before extensions names no kind: every model it runs writes text.
+function isText(r) { return ((r && r.kind) || 'text') === 'text'; }
+// What the app does beyond text models, as far as this machine has added it. An older app has none.
+function added(d) { return ((d && d.extensions) || []).filter(function(x) { return x && x.added; }); }
+function extFor(d, kind) { return find(added(d), function(x) { return has(x.kinds, kind); }); }
 // What is running, else what you picked, else the last-started or recommended pick if it is one of the three, else Balanced.
 function chosen(d, ui) {
   var list = all(d), three = picks(d), r = run(d), g = group(d), id = r && r.recipe ? r.recipe : null;
@@ -173,7 +179,7 @@ function resolve(s, ui, now) {
   var d = D(s, ui), r = run(d);
   if (r) {
     var late = r.phase === 'starting' && r.expected && (now - r.since) / 1000 > r.expected * 1.5;
-    return { weights: 'dl', ready: ui.opened === r.id ? 'opened' : 'awake', unresponsive: 'noreply', stopping: 'sleeping', failed: 'failed' }[r.phase] || (late ? 'slow' : 'waking');
+    return { weights: 'dl', ready: ui.opened === r.id && isText(r) ? 'opened' : 'awake', unresponsive: 'noreply', stopping: 'sleeping', failed: 'failed' }[r.phase] || (late ? 'slow' : 'waking');
   }
   var docker = d.docker || { ok: true };
   if (!docker.ok && (d.gpus || []).length && d.needsDocker !== false) return /not installed/.test(docker.error || '') ? 'needsdocker' : /permission denied/.test(docker.error || '') ? 'dockerdenied' : 'dockeroff';
@@ -258,6 +264,13 @@ function openButtons(c) {
   var name = agentName(c.s, c.ui);
   return { t: 'two', label: name ? 'Open ' + name : 'Choose an agent', action: name ? 'open' : 'go|chooser', side: 'go|chooser', sideLabel: 'Choose an agent' };
 }
+// What a running model is for. A text model opens an agent. A model of another kind is never offered to one: it
+// opens its extension's page, in the app's own window. Without the extension there is nothing to open it with.
+function useButtons(c, r) {
+  if (isText(r)) return [openButtons(c)];
+  var x = extFor(c.d, r.kind);
+  return x && x.home && x.home.button ? [btn(x.home.button, 'app|' + (x.home.opens || ''), 'go')] : [];
+}
 // A model Local Studio started is stopped by asking Local Studio; any other that Local AI did not start is left alone.
 function stopButton(r) { return !r.external || r.byStudio ? [btn('Stop', 'stop', 'neg')] : []; }
 
@@ -276,7 +289,7 @@ function home(c, phase) {
     }
     if (!has(on, k)) return;
     if (k === 'models' && phase === 'off') { shown.forEach(function(x) { out.push(pickRow(c, x)); }); out.push({ t: 'quiet', label: 'More models', action: 'go|adv-models' }); }
-    if (k === 'stats' && phase !== 'off') out.push(stats(c, r));
+    if (k === 'stats' && phase !== 'off' && isText(r)) out.push(stats(c, r)); // tokens a second are a text model's numbers
     if (k === 'usage') out.push(miniUsage(c));
     if (k === 'gpus') out.push(gpuBars(c));
   });
@@ -373,6 +386,13 @@ function agentRows(c, mode) {
     // "Up to date" is only said when both its version and the newest one are known.
     return row({ name: h.name, sub: (h.version || 'Installed') + (isDefault ? ' · Default' : '') + (failed ? ' · Couldn’t update' : ''), action: 'default|' + h.id,
       right: act || (!h.canUpdate ? 'Updates itself' : h.version && h.latest ? 'Up to date' : ''), accent: !!act, act2: act ? change : '' });
+  });
+}
+// The pages extensions added. They are drawn by the app, not here: a row says what was made today, and opens the
+// app's own window on that page.
+function extRows(c) {
+  return added(c.s).filter(function(x) { return x.panel && x.panel.opens; }).map(function(x) {
+    return row({ name: x.name, plain: true, sub: count((x.made || {}).today) + ' today' + (x.working > 0 ? ' · Working…' : ''), chevron: true, action: 'app|' + x.panel.opens });
   });
 }
 function runOnSelect(c) {
@@ -489,7 +509,7 @@ var SCREENS = {
   chooser: function(c) { return { top: CLOSE, items: [head('Open with')].concat(runOnSelect(c), agentRows(c, 'open')) }; },
   runthis: function(c) { return { top: CLOSE, items: [head(c.ui.runOnName ? 'Run this on ' + c.ui.runOnName : 'Run this'), box(c.ui.command, { mono: true })], foot: [btn('Copy', 'copy|' + c.ui.command, 'go')] }; },
   settings: function(c) {
-    return { top: CLOSE_HOME, items: [settingsTabs('settings'), navRow('Home screen', 'home-edit'), navRow('Background', 'background'), navRow('Agents and folder', 'agent'), navRow('Machines', 'machines'), navRow('Usage', 'usage'), navRow('Usage reporting', 'usage-reporting')], foot: [versionFoot(c)] };
+    return { top: CLOSE_HOME, items: [settingsTabs('settings'), navRow('Home screen', 'home-edit'), navRow('Background', 'background'), navRow('Agents and folder', 'agent'), navRow('Machines', 'machines'), navRow('Usage', 'usage'), navRow('Usage reporting', 'usage-reporting')].concat(extRows(c)), foot: [versionFoot(c)] };
   },
   advanced: function(c) {
     return { top: CLOSE_HOME, items: [settingsTabs('advanced'), navRow('Models', 'adv-models'), navRow('API endpoints', 'endpoints'), navRow('Registry', 'registry'), navRow('Hugging Face token', 'hf-token')], foot: [versionFoot(c)] };
@@ -652,12 +672,13 @@ function spaced(items) {
 function build(snap, uiIn, nowIn) {
   var ui = withDefaults(uiIn), now = nowIn || Date.now(), s = snap && snap.runs ? snap : null;
   var state = resolve(s, ui, now), d = s ? D(s, ui) : null, nav = ui.nav;
-  // A screen whose data vanished (the model it was about stopped, say) closes instead of being drawn blank.
-  if (nav && (!s || !d || state === 'key' || state === 'unreachable' || (NEEDS_RUN[nav] && !run(d)) || (NEEDS_LINK[nav] && !ui.link) || !(SCREENS[nav] || STATE[nav]))) nav = null;
+  // A screen whose data vanished (the model it was about stopped, say) closes instead of being drawn blank. So does
+  // the list of agents over a model that is not for them.
+  if (nav && (!s || !d || state === 'key' || state === 'unreachable' || (NEEDS_RUN[nav] && !run(d)) || (nav === 'chooser' && !isText(run(d))) || (NEEDS_LINK[nav] && !ui.link) || !(SCREENS[nav] || STATE[nav]))) nav = null;
   var c = { s: s, ui: ui, d: d, now: now, chosen: d ? chosen(d, ui) : null }, id = nav || state;
   var r = d ? run(d) : null, view;
   if (id === 'off' || id === 'awake' || id === 'opened') {
-    view = { top: null, items: home(c, id === 'off' ? 'off' : id === 'opened' ? 'opened' : 'run'), foot: id === 'off' ? [startButton(c)] : [openButtons(c)].concat(stopButton(r)) };
+    view = { top: null, items: home(c, id === 'off' ? 'off' : id === 'opened' ? 'opened' : 'run'), foot: id === 'off' ? [startButton(c)] : useButtons(c, r).concat(stopButton(r)) };
   } else if (STATE[id]) {
     var st = STATE[id](c);
     view = { top: null, items: (st.plain ? [] : [{ t: 'art', pose: st.pose, p: st.p || 0 }]).concat([word(st.word), line(st.line || '')], st.bar ? [{ t: 'bar', p: st.p || 0 }] : [], st.extra || []), foot: st.btns || [] };
@@ -731,7 +752,7 @@ function go(env, id) {
 }
 
 // Actions that only change what the panel shows, or save a switch. They never wait for one another.
-var LIGHT = { go: 1, back: 1, home: 1, pick: 1, expand: 1, model: 1, toggle: 1, move: 1, tone: 1, span: 1, period: 1, dismiss: 1, appauto: 1, usagereport: 1, copy: 1, copykey: 1, runon: 1, type: 1, full: 1, get: 1, url: 1, 'use-model': 1 };
+var LIGHT = { go: 1, back: 1, home: 1, pick: 1, expand: 1, model: 1, toggle: 1, move: 1, tone: 1, span: 1, period: 1, dismiss: 1, appauto: 1, usagereport: 1, copy: 1, copykey: 1, runon: 1, type: 1, full: 1, app: 1, get: 1, url: 1, 'use-model': 1 };
 
 function perform(env, action) {
   var a = String(action || '').split('|'), verb = a[0], rest = a.slice(1).join('|'), ui = env.ui(), s = env.snap();
@@ -779,7 +800,7 @@ function perform(env, action) {
     tryfast: function() { var fast = picks(d)[0]; if (!fast || mustLook(fast.id)) return null; return stopRun().then(function() { env.set({ sel: fast.id }); return startRun(fast.id); }); },
     switch: function() { if (mustLook(rest)) return null; return stopRun().then(function() { env.set({ sel: rest }); return startRun(rest); }).then(function() { go(env, 'home'); }); },
     open: function() {
-      if (!r) return null;
+      if (!r || !isText(r)) return null;
       // `open|<run>` is what a script written for the last version says: a number is a run, not an agent.
       var agent = rest && !/^\d+$/.test(rest) ? rest : host.state.agent, first = agent && agent !== host.state.agent ? settings({ agent: agent }, agentScoped(s, ui, 'settings')) : Promise.resolve();
       return first.then(function() { return send('POST', 'open', Object.assign({ agent: agent, device: ui.dev === -1 ? 'self' : ui.dev, port: r.id }, host.local ? { folder: s.folder } : { on: host.i })); }).then(function(out) {
@@ -839,6 +860,13 @@ function perform(env, action) {
     removetoken: function() { return settings({ hfToken: '' }, scoped(ui, 'settings')).then(function() { go(env, 'back'); }); },
     // The app's own window: the one already open, else the app-menu entry its installer made.
     full: function() { env.exec(['omarchy-launch-or-focus', 'Local AI', "gtk-launch 'Local AI'"]); env.close(); },
+    // The app's window on one of its pages, named in the address as the app's page reads it (#go=images). The page
+    // has the key already, from the first time the window was opened here, so no key is put in the address. A window
+    // that is already open is brought forward as it is: where it is can't be changed from here.
+    app: function() {
+      if (!/^[a-z][a-z0-9-]{1,30}$/.test(rest)) return ACTS.full();
+      env.exec(['omarchy-launch-or-focus', 'Local AI', '--', 'omarchy-launch-webapp', 'http://127.0.0.1:' + env.port() + '/#go=' + rest]); env.close();
+    },
     get: function() { env.exec(['omarchy-launch-browser', 'https://local.sybilsolutions.ai/download/']); env.close(); },
     // A link leaves the panel for the browser, and only to a web address.
     url: function() { if (/^https?:\/\//.test(rest)) { env.exec(['omarchy-launch-browser', rest]); env.close(); } },
