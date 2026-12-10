@@ -29,6 +29,8 @@ const saidOf = (name) => said(scene(name).snap, scene(name).ui);
   ['running', 'running', 'ready | awake | Meridian 27B | Running | Open Pi [go], Stop [neg]'],
   ['running, with the agent open on it', 'running-opened', 'ready | opened | Meridian 27B | Running · Pi is open | Open Pi [go], Stop [neg]'],
   ['a model started outside Local AI can be opened, not stopped', 'running-external', 'ready | awake | Meridian 27B | Running · started outside Local AI | Open Pi [go]'],
+  ['a model that makes pictures opens its extension’s page, not an agent', 'running-image', 'ready | awake | Lumen XL | Running | Make images [go], Stop [neg]'],
+  ['…and without the extension it is only named, and can be stopped', 'running-image-alone', 'ready | awake | Lumen XL | Running | Stop [neg]'],
   ['starting', 'starting', 'busy | waking | Meridian 27B | Starting · Loading weights | Cancel [neg]'],
   ['starting, long past the usual time', 'slow', 'busy | slow | Taking longer | Usually 2 min, now 6 | Cancel [neg]'],
   ['downloading', 'downloading', 'busy | dl | Downloading | 8.1 of 22 GB · 4 min left | Cancel [neg]'],
@@ -55,6 +57,18 @@ check('the top bar: the machine on Home, Close on a screen, bare with no app', [
 check('an update of the app is said in the top bar', view(scene('home-update').snap, {}).top.pill, 'Update');
 check('the picture: dark when off, lit when running, part way while starting', ['home-off', 'running', 'starting'].map((n) => view(scene(n).snap, scene(n).ui).art.lit), [0, 1, 0.55]);
 check('the background: an older setting means the fresco in that tone', [M.bgOf({ background: 'gray' }), M.bgOf({ background: 'own' }), M.bgOf({ background: 'own', picture: 5 })].map((b) => `${b.choice} ${b.tone} ${b.own}`), ['fresco gray null', 'clouds color null', 'own color legacy']);
+check('before the app answers, the picture is the one its settings file names', (() => {
+  const saved = M.savedBg({ key: 'k', background: 'own', tone: 'gray', picture: { id: 'aaaaaaaaaaaa', at: 7, type: 'image/jpeg' } });
+  const b = M.build(null, Object.assign(M.fresh(), { saved }), 0).bg, old = M.build(null, Object.assign(M.fresh(), { saved: M.savedBg({ background: 'own', picture: { at: 5, type: 'image/png' } }) }), 0).bg;
+  return [`${b.choice} ${b.tone} ${b.own} ${b.at}`, `${old.choice} ${old.own} ${old.at}`, M.savedBg({ key: 'k' }), M.build(null, M.fresh(), 0).bg.choice];
+})(), ['own gray aaaaaaaaaaaa 7', 'own legacy 5', null, 'clouds']);
+check('a model that writes no text has no tokens a second, and no agent beside it', ['running', 'running-image'].map((n) => { const v = view(scene(n).snap, {}); return v.items.concat(v.foot).map((x) => x.t).filter((t) => t === 'stats' || t === 'two').join(' '); }), ['stats two', '']);
+check('…nor a list of agents to open on it', [view(scene('running-image').snap, { nav: 'chooser' }).id, view(scene('running-image').snap, { opened: 18801 }).id], ['awake', 'awake']);
+check('Enter presses what the running model is for', ['running', 'running-image', 'running-image-alone'].map((n) => view(scene(n).snap, {}).enter), ['open', 'app|images', '']);
+const extRows = (snap) => view(snap, { nav: 'settings' }).items.filter((x) => x.t === 'row' && /^app\|/.test(x.action)).map((x) => `${x.name} | ${x.sub} | ${x.action}`);
+check('an added extension is a row in Settings: what it made today, and its page in the app', [extRows(F.withImages()), extRows(F.withImages({ working: 2 }))], [['Images | 3 today | app|images'], ['Images | 3 today · Working… | app|images']]);
+check('…and only one that is added and has a page for the panel', [extRows(F.withImages({ added: false })), extRows(F.withImages({ panel: null })), extRows(F.base())], [[], [], []]);
+check('an app from before extensions is drawn as it was', [said(F.withRun(), {}), view(F.base(), { nav: 'settings' }).items.length], ['ready | awake | Meridian 27B | Running | Open Pi [go], Stop [neg]', 7]);
 check('numbers are written short', [0, 999, 1000, 9950, 316000, 1200000, 12000000, 2.4e9].map(M.fmt).join(' '), '0 999 1.0K 9.9K 316K 1.2M 12M 2.4B');
 check('versions compare by their numbers', [M.newer('1.10.0', '1.9.0'), M.newer('1.9.0', '1.10.0'), M.newer('2.0', '2.0')], [true, false, false]);
 
@@ -209,6 +223,14 @@ function world(snap, ui, answers = {}) {
 
   w = await world(F.base(), {}).press('full');
   check('the app’s own window is one press away', [w.ran, w.closed], [[['omarchy-launch-or-focus', 'Local AI', "gtk-launch 'Local AI'"]], 1]);
+  w = await world(F.withImages(), { nav: 'settings' }).press('app|images');
+  check('…and on a page of it, named in its address, with no key in it', [w.ran, w.closed, w.asked], [[['omarchy-launch-or-focus', 'Local AI', '--', 'omarchy-launch-webapp', 'http://127.0.0.1:18700/#go=images']], 1, []]);
+  w = await world(F.withImages(), {}).press('app|x&key=1 --flag');
+  check('…a page that is not a page’s name opens the window as it is', w.ran, [['omarchy-launch-or-focus', 'Local AI', "gtk-launch 'Local AI'"]]);
+  w = await world(F.imageRun(F.withImages()), {}, { 'POST open': { opened: true } }).press('open');
+  check('no agent is opened on a model that writes no text', [w.asked, w.ran], [[], []]);
+  w = await world(F.imageRun(F.withImages()), {}).press('stop');
+  check('…and it is stopped like any other', w.asked, [['DELETE', 'runs/18801', null]]);
   w = await world(F.base(), {}).press('url|https://huggingface.co/settings/tokens');
   check('a link opens in the browser', w.ran, [['omarchy-launch-browser', 'https://huggingface.co/settings/tokens']]);
   w = await world(F.base(), {}).press('url|file:///etc/passwd');
@@ -224,11 +246,11 @@ function world(snap, ui, answers = {}) {
   w = await world(F.base(), {}).press('no-such-button');
   check('a button this panel does not have does nothing', [w.asked, w.ran, w.ui.note], [[], [], '']);
 
-  // What the plugin may reach on this machine, read from its own source: two Omarchy launchers and the clipboard,
+  // What the plugin may reach on this machine, read from its own source: Omarchy's launchers and the clipboard,
   // one address (the app on this machine), and the download page. Nothing is installed, started or run as root.
   const fs = require('fs'), path = require('path'), src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const code = ['Model.js', 'Panel.qml', 'Body.qml'].map(src).join('\n');
-  check('the only programs a button runs are Omarchy’s two launchers', [...new Set([...src('Model.js').matchAll(/env\.exec\(\['([^']+)'/g)].map((m) => m[1]))].sort(), ['omarchy-launch-browser', 'omarchy-launch-or-focus']);
+  check('the only programs a button runs are Omarchy’s launchers', [...new Set([...src('Model.js').matchAll(/env\.exec\(\[([^\]]*)\]/g)].flatMap((m) => [...m[1].matchAll(/'(omarchy-[a-z-]+|gtk-launch)\b/g)].map((x) => x[1])))].sort(), ['omarchy-launch-browser', 'omarchy-launch-or-focus', 'omarchy-launch-webapp']);
   check('…and the only one the bar part runs is the clipboard', [...src('Panel.qml').matchAll(/command:\s*\[([^\]]*)\]/g)].map((m) => m[1]), ['"wl-copy"']);
   // Every address written in the plugin: the app on this machine is the only one it asks. The rest are pages a
   // press opens in your browser, and the example in the field where another machine's address is typed.
