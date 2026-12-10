@@ -22,8 +22,9 @@ Local AI for Omarchy is now the panel of the Local AI app (local.sybilsolutions.
 - Omarchy's Agents panel shows Local AI and the model it is running (written by the app).
 - The panel is as tall as Home needs, up to the room the screen has, so the buttons never cut a block of Home off (the usage calendar, with the live stats above it, did not fit in the fixed height). Other screens keep the height Home had.
 - The picture is yours from the first frame: before the app has answered, and while it is stopped, the panel reads your choice from the app's settings file instead of drawing the sky first.
+- The app's extensions (Local AI with **Settings › Extensions**; an older app is shown as before). A running model that makes something other than text, an image model, is not offered to an agent and has no tokens a second: Home has one button, named by its extension (**Make images**), that opens the app's window on that page (`#go=<page>` in its address, with no key in it), and **Stop**. Each extension you added has a row at the end of the menu with what it made today, and **Working…** while it is busy, that opens the same page. No extension page is drawn in the panel. A window of the app that is already open is brought forward where it is.
 - `size`, how large the panel is drawn.
-- `omarchy-shell sero.local-ai.ui shown` prints what the panel shows and which screen is open; `act` presses a button (`go|<screen>`, `home`, `start|<recipe>`, `stop`, `open`, `full`).
+- `omarchy-shell sero.local-ai.ui shown` prints what the panel shows and which screen is open; `act` presses a button (`go|<screen>`, `home`, `start|<recipe>`, `stop`, `open`, `full`, `app|<page>`).
 - `test/model-test.js` presses every button against a made-up app and checks, from the plugin's own source, the programs it can run and the addresses written in it. `test/render.sh` draws every screen to a picture without a desktop.
 
 ### Not carried over from 6.x

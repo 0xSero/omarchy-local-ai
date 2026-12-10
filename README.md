@@ -18,7 +18,7 @@ The first time you open it, the panel says **Get the Local AI app** and its butt
 
 ## Requirements
 
-- Omarchy with the Quattro shell and its bar. The plugin calls two of Omarchy's own commands, `omarchy-launch-browser` and `omarchy-launch-or-focus`, and `wl-copy`.
+- Omarchy with the Quattro shell and its bar. The plugin calls three of Omarchy's own commands, `omarchy-launch-browser`, `omarchy-launch-or-focus` and `omarchy-launch-webapp`, and `wl-copy`.
 - The [Local AI app](https://local.sybilsolutions.ai/download/), running for your user. It is a separate program with its own page, source ([sybil-solutions/local-ai-app](https://github.com/sybil-solutions/local-ai-app)) and removal steps.
 - To start a model, the app needs Docker that your user can reach and an NVIDIA, Intel Arc or AMD card. A machine with none of them runs small models on its processor (x86-64 with AVX2). Where something is missing, the panel says what.
 
@@ -27,12 +27,13 @@ The plugin itself needs no network: it talks only to the app on `127.0.0.1`.
 ## Use
 
 - **Bar**: the dots are faint when nothing runs, lit when a model is ready, rippling while one starts, red when one failed. Click for the panel.
-- **Home**: the model and its state over your picture; the three picks (Fast, Balanced, Smart) when nothing runs, each opening to what it can do; speed and tokens while one runs; usage and GPU memory, as you have Home set up in the app. **Run** or **Download** starts the chosen model, **Open** opens your agent on it, and the button beside it chooses another agent.
+- **Home**: the model and its state over your picture; the three picks (Fast, Balanced, Smart) when nothing runs, each opening to what it can do; speed and tokens while one runs; usage and GPU memory, as you have Home set up in the app. **Run** or **Download** starts the chosen model, **Open** opens your agent on it, and the button beside it chooses another agent. A model that makes something other than text (an image model, from the app's **Images** extension) has no agent and no tokens a second: its one button, **Make images**, opens the app's window on that page.
 - **The menu** (top right) is the app's Settings: the Home screen's blocks and their order, the background, agents (default, install, update, folder, terminal), your other machines (use one, connect one on your Tailscale, add one by address), usage (this run, today, month, all time, by model, and the calendar), and usage reporting. Under Advanced: every model with its page and card, API endpoints and where requests come from, the registry, your Hugging Face token. The version at the bottom opens the app's update.
+- **Extensions** you added in the app (Settings › Extensions, in its window) each have a row at the end of the menu: what it made today, and **Working…** while it is making something. The row opens the app's window on the extension's page; the page itself is not drawn in the panel. A window that is already open is brought forward as it is.
 - **The machine's name** (top left) opens Machines. It is blurred until you point at it.
 - **The square beside the menu** opens the app's own window, for what needs its room: editing a recipe, and adding and cropping your own pictures.
 - **Keys**: Enter presses the main button, Escape closes a screen and then the panel, Up and Down move through the picks.
-- **From a script**: `omarchy-shell sero.local-ai.ui shown` prints what the panel shows, and `omarchy-shell sero.local-ai.ui act "go|usage"` presses a button: `start|<recipe>`, `stop`, `open`, `go|<screen>`, `home`, `full`.
+- **From a script**: `omarchy-shell sero.local-ai.ui shown` prints what the panel shows, and `omarchy-shell sero.local-ai.ui act "go|usage"` presses a button: `start|<recipe>`, `stop`, `open`, `go|<screen>`, `home`, `full`, `app|<page>`.
 
 ## Settings
 
@@ -70,7 +71,7 @@ What the plugin can reach, all of it:
 | | |
 |---|---|
 | Network | One address, the app on `127.0.0.1` (the `port` setting). Nothing else is ever asked |
-| Programs | `omarchy-launch-or-focus` (the app's window), `omarchy-launch-browser` (a link you press, `http` and `https` only), `wl-copy` (a Copy button) |
+| Programs | `omarchy-launch-or-focus` (the app's window; on a page of it, through `omarchy-launch-webapp` with the app's address on `127.0.0.1`, without the key), `omarchy-launch-browser` (a link you press, `http` and `https` only), `wl-copy` (a Copy button) |
 | Files read | `~/.local-ai/config.json` for the app's key, your own picture in `~/.local-ai`, and whether the app's files exist |
 | Files written | None. What you set in the panel is saved by the app |
 
