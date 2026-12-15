@@ -1,54 +1,55 @@
 {
-  "updated": "2026-12-14",
+  "updated": "2026-12-15",
   "installs": {
-    "installs": 488,
-    "today": 47,
+    "installs": 489,
+    "today": 51,
     "week": {
       "versions": {
-        "6.24.0": 160,
+        "6.24.0": 158,
         "6.13.0": 19,
         "6.13.3": 9,
         "6.13.2": 4,
         "6.17.0": 2,
         "6.23.0": 1,
         "0.0.1": 1,
-        "6.23.1": 1,
         "6.13.7": 1,
+        "6.23.1": 1,
         "6.13.6": 1,
         "6.19.0": 1
       },
       "hardware": {
-        "x86-64-avx2-cpu": 189,
+        "x86-64-avx2-cpu": 186,
         "rtx-3090-24gb": 13,
+        "none": 8,
         "rtx-4060-laptop-8gb": 7,
         "rtx-3060-12gb": 7,
-        "none": 7,
-        "rtx-4090-24gb": 4,
         "rtx-5070-ti-16gb": 4,
-        "rtx-3080-10gb": 3,
-        "rx-9070-xt-16gb": 3,
         "rtx-4060-8gb": 3,
+        "rtx-4090-24gb": 3,
         "rtx-3060-ti-8gb": 3,
         "rtx-3080-ti-12gb": 3,
         "rtx-4080-16gb": 3,
         "rtx-5060-8gb": 2,
+        "rtx-3080-10gb": 2,
         "rx-7900-xtx-24gb": 2,
-        "rtx-4070-12gb": 2,
         "rx-7900-xt-20gb": 2,
+        "rx-9070-xt-16gb": 2,
         "rtx-5080-16gb": 2,
+        "rtx-4070-12gb": 2,
         "rtx-3070-8gb": 1,
-        "local-intel-iris-xe-adl-gt2": 1,
         "radeon-8060s-64gb": 1,
         "rtx-5090-32gb": 1,
         "rtx-pro-500-blackwell": 1,
-        "rtx-5070-12gb": 1,
-        "apple-m1-8gb": 1,
-        "rtx-2000-ada-16gb": 1,
-        "rtx-4060-ti-16gb": 1,
         "rx-6700-xt-12gb": 1,
+        "rtx-2000-ada-16gb": 1,
+        "rtx-5070-12gb": 1,
+        "local-intel-iris-xe-adl-gt2": 1,
+        "rtx-4060-ti-16gb": 1,
+        "intel-arc-pro-b60-24gb": 1,
         "rtx-4060-ti-8gb": 1,
         "ryzen-ai-max-365-128gb": 1,
         "radeon-890m-48gb": 1,
+        "apple-m1-8gb": 1,
         "dgx-spark-gb10-128gb": 1,
         "rtx-pro-4500-blackwell-32gb": 1,
         "intel-arc-b390-64gb": 1,
@@ -63,17 +64,17 @@
         "rtx-a2000-laptop-8gb": 1
       }
     },
-    "month": 295,
-    "monthRunning": 92,
+    "month": 293,
+    "monthRunning": 91,
     "launched": 241,
-    "monthUsed": 133,
-    "monthStarted": 385,
-    "monthFailed": 60,
-    "monthOpened": 427,
-    "monthDownloaded": 63
+    "monthUsed": 132,
+    "monthStarted": 381,
+    "monthFailed": 62,
+    "monthOpened": 421,
+    "monthDownloaded": 61
   },
   "marketplace": {
-    "views": 12131,
+    "views": 12183,
     "copies": 0,
     "hearts": 112
   },
@@ -82,32 +83,32 @@
     "forks": 39,
     "watchers": 0,
     "open_issues": 19,
-    "size_kb": 39521
+    "size_kb": 39525
   },
   "clones": {
-    "days": 105,
+    "days": 107,
     "first": "2026-08-29",
-    "last": "2026-12-11",
-    "total": 10901,
+    "last": "2026-12-13",
+    "total": 11009,
     "peak_day": "2026-12-04",
     "peak": 646,
-    "daily_uniques_sum": 5037,
-    "uniques_14d": 555
+    "daily_uniques_sum": 5120,
+    "uniques_14d": 525
   },
   "views": {
-    "days": 105,
+    "days": 107,
     "first": "2026-08-29",
-    "last": "2026-12-11",
-    "total": 5339,
+    "last": "2026-12-13",
+    "total": 5413,
     "peak_day": "2026-09-24",
     "peak": 354,
-    "daily_uniques_sum": 3296,
-    "uniques_14d": 431
+    "daily_uniques_sum": 3353,
+    "uniques_14d": 402
   },
   "stars": {
-    "days": 86,
+    "days": 87,
     "first": "2026-09-20",
-    "last": "2026-12-14",
+    "last": "2026-12-15",
     "first_count": 24,
     "last_count": 212,
     "gained": 188
@@ -1204,7 +1205,7 @@
     ]
   },
   "interactions": {
-    "day": "2026-12-14",
+    "day": "2026-12-15",
     "stars": 212,
     "forks": 39,
     "watchers": 0,
@@ -1226,28 +1227,28 @@
   "referrers": [
     {
       "referrer": "Google",
-      "count": 125,
-      "uniques": 104
+      "count": 140,
+      "uniques": 117
     },
     {
       "referrer": "github.com",
-      "count": 80,
-      "uniques": 65
+      "count": 85,
+      "uniques": 66
     },
     {
       "referrer": "DuckDuckGo",
-      "count": 23,
-      "uniques": 23
+      "count": 24,
+      "uniques": 24
     },
     {
       "referrer": "search.brave.com",
-      "count": 23,
-      "uniques": 22
+      "count": 22,
+      "uniques": 21
     },
     {
       "referrer": "t.co",
-      "count": 7,
-      "uniques": 7
+      "count": 6,
+      "uniques": 6
     },
     {
       "referrer": "local.sybilsolutions.ai",
@@ -1255,14 +1256,14 @@
       "uniques": 3
     },
     {
-      "referrer": "claude.ai",
+      "referrer": "Bing",
       "count": 3,
       "uniques": 2
     },
     {
-      "referrer": "Bing",
+      "referrer": "claude.ai",
       "count": 2,
-      "uniques": 1
+      "uniques": 2
     },
     {
       "referrer": "chatgpt.com",
@@ -1279,8 +1280,8 @@
     {
       "path": "/0xSero/omarchy-local-ai",
       "title": "Overview",
-      "count": 525,
-      "uniques": 425
+      "count": 473,
+      "uniques": 389
     },
     {
       "path": "/0xSero/omarchy-local-ai/issues",
@@ -1291,14 +1292,14 @@
     {
       "path": "/0xSero/omarchy-local-ai/tree/main",
       "title": "/tree/main",
-      "count": 9,
+      "count": 7,
       "uniques": 6
     },
     {
       "path": "/0xSero/omarchy-local-ai/blob/main/preview.png",
       "title": "/blob/main/preview.png",
-      "count": 6,
-      "uniques": 6
+      "count": 5,
+      "uniques": 5
     },
     {
       "path": "/0xSero/omarchy-local-ai/pulls",
@@ -1307,10 +1308,10 @@
       "uniques": 2
     },
     {
-      "path": "/0xSero/omarchy-local-ai/blob/main/Model.js",
-      "title": "/blob/main/Model.js",
+      "path": "/0xSero/omarchy-local-ai/pull/193",
+      "title": "/pull/193",
       "count": 4,
-      "uniques": 3
+      "uniques": 4
     },
     {
       "path": "/0xSero/omarchy-local-ai/commits/main",
@@ -1319,20 +1320,20 @@
       "uniques": 2
     },
     {
+      "path": "/0xSero/omarchy-local-ai/blob/main/README.md",
+      "title": "/blob/main/README.md",
+      "count": 3,
+      "uniques": 3
+    },
+    {
+      "path": "/0xSero/omarchy-local-ai/blob/main/docs/legacy-polkit.md",
+      "title": "/blob/main/docs/legacy-polkit.md",
+      "count": 3,
+      "uniques": 3
+    },
+    {
       "path": "/0xSero/omarchy-local-ai/blob/main/recipes.json",
       "title": "/blob/main/recipes.json",
-      "count": 3,
-      "uniques": 3
-    },
-    {
-      "path": "/0xSero/omarchy-local-ai/pull/193",
-      "title": "/pull/193",
-      "count": 3,
-      "uniques": 3
-    },
-    {
-      "path": "/0xSero/omarchy-local-ai/releases",
-      "title": "/releases",
       "count": 3,
       "uniques": 3
     }

@@ -586,7 +586,16 @@
   },
   {
     "day": "2026-12-14",
-    "active": 47,
+    "active": 137,
+    "running": 18,
+    "new": 1,
+    "started": 3,
+    "failed": 2,
+    "opened": 4
+  },
+  {
+    "day": "2026-12-15",
+    "active": 51,
     "running": 7,
     "new": 0,
     "started": 0,
