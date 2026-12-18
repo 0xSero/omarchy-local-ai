@@ -208,7 +208,8 @@ var SP = { t: 'sp' };
 // The line under the chosen model when nothing runs: why it can't start, what starting it costs, or that it is ready.
 function offLine(d, c) {
   var g = group(d);
-  return !hasRoom(d, c) ? 'The GPUs are in use by another program' : !c.ready ? (c.sizeGb ? Math.round(c.sizeGb) + ' GB' : 'Model') + ' to download'
+  return !hasRoom(d, c) ? 'The GPUs are in use by another program' : !c.ready && c.check ? 'Check existing files before starting'
+    : !c.ready ? (c.sizeGb ? Math.round(c.sizeGb) + ' GB' : 'Model') + ' to download'
     : g && g.untested ? 'Made for ' + g.untested + ' · untested here' : c.loadS ? 'Starts in about ' + mins(c.loadS) + ' min' : 'Ready to start';
 }
 function runLine(c, r, isOpen) {
@@ -224,8 +225,19 @@ function capsOf(r) {
 }
 function facts(r) {
   var sp = r.speed || {};
-  return [['Intelligence', r.smart == null ? '—' : String(Math.round(r.smart))], ['C1 speed', sp.c1 ? Math.round(sp.c1) + ' tok/s' + (sp.legacy ? ', from an older test' : '') : '—'], ['Context', ctxOf(r.ctx)],
-    ['Engine', r.engine || '—'], ['KV cache', r.kv || '—'], ['Download', r.sizeGb ? Math.round(r.sizeGb) + ' GB' : '—']];
+  var rate = function(n) { return (sp.exact === false ? '≈' : '') + Math.round(n) + ' tok/s'; };
+  var rows = [['Intelligence', r.smart == null ? '—' : String(Math.round(r.smart))],
+    ['C1 speed', sp.c1 ? rate(sp.c1) + (sp.legacy ? ', from an older test' : '') : '—']];
+  if (sp.labWaves) rows.push(['Registry lab', sp.labWaves + ' runs per level']);
+  else if (sp.measured) rows.push(['Local test', sp.exact === false ? 'Estimated' : 'Engine counts']);
+  [2, 4, 8].forEach(function(n) {
+    if (sp['c' + n] != null) rows.push(['C' + n + ' total', rate(sp['c' + n])]);
+  });
+  if (sp.ttft != null) rows.push(['C1 first token', Math.round(sp.ttft * 1000) + ' ms']);
+  if (sp.labWaves && r.tps != null) rows.push(['C1 acceptance', Math.round(r.tps) + ' tok/s']);
+  if (sp.failedAt) rows.push(['Test stopped', 'C' + sp.failedAt + ' failed']);
+  return rows.concat([['Context', ctxOf(r.ctx)], ['Engine', r.engine || '—'],
+    ['KV cache', r.kv || '—'], ['Model size', r.sizeGb ? Math.round(r.sizeGb) + ' GB' : '—']]);
 }
 // Usage is very uneven, so shades are quantiles of the active periods rather than a straight scale.
 function levels(values) {
@@ -259,7 +271,8 @@ function pickRow(c, r) {
   var open = c.ui.expanded === r.id;
   return { t: 'pick', id: r.id, name: r.name, tier: r.tier || '', on: r.id === c.chosen.id, open: open, caps: open ? capsOf(r) : [], rows: open ? facts(r) : [], edit: open && !r.host };
 }
-function startButton(c) { return btn(c.chosen.ready ? 'Run' : 'Download', 'start', 'go', { disabled: !hasRoom(c.d, c.chosen) }); }
+function startLabel(r) { return r.ready ? 'Run' : r.check ? 'Check and run' : 'Download'; }
+function startButton(c) { return btn(startLabel(c.chosen), 'start', 'go', { disabled: !hasRoom(c.d, c.chosen) }); }
 function openButtons(c) {
   var name = agentName(c.s, c.ui);
   return { t: 'two', label: name ? 'Open ' + name : 'Choose an agent', action: name ? 'open' : 'go|chooser', side: 'go|chooser', sideLabel: 'Choose an agent' };
@@ -428,7 +441,7 @@ function useButton(c, r) {
   if (r.why) return btn('Can’t be started here', '', '', { disabled: true });
   var live = run(c.d);
   if (live) return live.recipe !== r.id ? btn(live.external ? 'Run' : 'Switch to this model', 'switch|' + r.id, 'go') : btn('Running', '', '', { disabled: true });
-  return c.chosen && r.id === c.chosen.id ? btn(r.ready ? 'Run' : 'Download', 'start', 'go') : btn('Use', 'use-model|' + r.id, 'go');
+  return c.chosen && r.id === c.chosen.id ? btn(startLabel(r), 'start', 'go') : btn('Use', 'use-model|' + r.id, 'go');
 }
 
 // Usage: the chosen period as { tokens, wrote, requests, sub, points: [[label, v]], by: [[model, tokens]] }.

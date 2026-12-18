@@ -15,6 +15,20 @@ const said = (snap, ui) => { const v = view(snap, ui); return [v.mark, v.id, v.w
 const scene = (name) => F.scenes.find((s) => s.name === name);
 const saidOf = (name) => said(scene(name).snap, scene(name).ui);
 
+// Use a fresh copy. The Home pick and the model page share this recipe.
+const verified = F.withSweep(), chosen = verified.groups[0].tiers.balanced;
+const detail = () => view(verified, { nav: 'model-page', modelOpen: chosen.id });
+const facts = () => detail().items.find((x) => x.t === 'kv').rows;
+check('existing files are checked before downloading', [view(verified, {}).line, view(verified, {}).foot[0].label, detail().foot[0].main.label],
+  ['Check existing files before starting', 'Check and run', 'Check and run']);
+check('expanded picks and model details show the same results', view(verified, { expanded: chosen.id }).items.find((x) => x.open).rows, facts());
+check('the lab speed at each concurrency is separate from acceptance', facts().slice(1, 8),
+  [['C1 speed', '231 tok/s'], ['Registry lab', '3 runs per level'], ['C2 total', '402 tok/s'], ['C4 total', '505 tok/s'],
+    ['C8 total', '754 tok/s'], ['C1 first token', '67 ms'], ['C1 acceptance', '235 tok/s']]);
+chosen.speed = { measured: true, exact: false, c1: 100, c2: 145, failedAt: 4, c8: null };
+check('a partial local test has no invented rates', facts().slice(1, 6), [['C1 speed', '≈100 tok/s'], ['Local test', 'Estimated'],
+  ['C2 total', '≈145 tok/s'], ['Test stopped', 'C4 failed'], ['Context', '256K']]);
+
 // ---------------------------------------------------------------- what each state says
 
 [
