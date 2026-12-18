@@ -3,6 +3,7 @@ import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -24,8 +25,9 @@ Panel {
   readonly property string base: "http://127.0.0.1:" + port
   // The app's panel is 312 of its own units wide. `size` is how large one of them is drawn, in percent.
   readonly property real unit: Style.effectiveSpacingScale * Math.max(80, Math.min(160, Number(setting("size", 110)) || 110)) / 100
-  readonly property color urgent: bar ? bar.urgent : Color.urgent
-  readonly property color dotTone: bar && bar.barForeground !== undefined ? bar.barForeground : bar ? bar.foreground : Color.foreground
+  readonly property color urgent: bar && bar.urgent !== undefined ? bar.urgent : Commons.Color.bar.active
+  readonly property color dotTone: bar && bar.barForeground !== undefined ? bar.barForeground
+    : bar && bar.foreground !== undefined ? bar.foreground : Commons.Color.bar.text
 
   // The app's key, from the file only this user can read. The app writes it the first time it runs.
   property string key: ""

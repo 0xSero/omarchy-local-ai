@@ -78,10 +78,21 @@ const CARD = {
 };
 const LOOK = { id: HOSTED.id, launch: { command: ['python', '-m', 'sglang.launch_server', '--model-path', 'example-lab/forge-33b', '--port', '18801'], pip: ['sglang==0.5.4', 'torch==2.8.0'], weights: [{ repo: 'example-lab/forge-33b', revision: '9f31c0d7a2e4' }], config: { at: 'serve.py', text: 'import sglang\n\nsglang.serve(model="example-lab/forge-33b", port=18801)\n' } } };
 
+const withSweep = () => {
+  const s = base(), g = s.groups[0];
+  const r = { ...BALANCED, ready: false, check: true, tps: 235.2, seqs: 8,
+    speed: { labWaves: 3, c1: 231.35, c2: 402.19, c4: 505.35, c8: 753.74, ttft: 0.067 } };
+  g.tiers.balanced = r;
+  g.recipes = g.recipes.map((m) => m.id === r.id ? r : m);
+  return s;
+};
+
 // Every screen: [name, snapshot, what the panel remembers].
 const scenes = [
   ['home-off', base(), {}],
   ['home-off-expanded', base(), { expanded: BALANCED.id }],
+  ['home-existing', withSweep(), { expanded: BALANCED.id }],
+  ['model-sweep', withSweep(), { nav: 'model-page', modelOpen: BALANCED.id, cards: { ['-1 ' + BALANCED.id]: CARD } }],
   ['home-download', base(), { sel: SMART.id }],
   ['home-no-room', edit((s) => { s.free = []; s.gpus.forEach((g) => { g.used = 23900; }); }), {}],
   ['home-no-picks', edit((s) => { s.home.on = ['hands', 'usage', 'gpus']; }), {}],
@@ -163,5 +174,5 @@ const scenes = [
   ['notice', base(), { note: 'Local AI did not answer' }],
 ].map(([name, snap, ui, scroll]) => ({ name, snap, ui, scroll: scroll || 0 }));
 
-module.exports = { NOW, base, withRun, withImages, imageRun, remote, edit, scenes, IMAGE, IMAGES, FAST, BALANCED, SMART, EXTRA, HOSTED, BLOCKED, USAGE, ENDS, PEERS, CARD, LOOK };
+module.exports = { NOW, base, withSweep, withRun, withImages, imageRun, remote, edit, scenes, IMAGE, IMAGES, FAST, BALANCED, SMART, EXTRA, HOSTED, BLOCKED, USAGE, ENDS, PEERS, CARD, LOOK };
 if (require.main === module) require('fs').writeFileSync(process.argv[2], JSON.stringify({ now: NOW, scenes }));
