@@ -100,7 +100,10 @@ Panel {
   }
   // Opened: ask at once. Closed: the next time it opens it is on Home again, unless something is still under way.
   onOpenedChanged: {
-    if (opened) refresh(true)
+    if (opened) {
+      bodyLoader.active = true
+      refresh(true)
+    }
     else if (!ui.busy) remember({ nav: null, trail: [], note: "", expanded: null })
   }
 
@@ -189,27 +192,33 @@ Panel {
     bar: root.bar
     open: root.opened
     padding: 0
-    focusTarget: panel.loadedContent
+    focusTarget: bodyLoader.item
     readonly property real sides: Border.left(borderSpec) + Border.right(borderSpec)
     readonly property real inner: Math.max(0, Style.cornerRadius - Math.max(Border.left(borderSpec), Border.top(borderSpec)))
     contentWidth: panel.fittedContentWidth(Math.round(312 * root.unit) + sides)
-    contentHeight: panel.fittedContentHeight(panel.loadedContent ? panel.loadedContent.implicitHeight : Math.round(540 * root.unit))
+    contentHeight: panel.fittedContentHeight(bodyLoader.item ? bodyLoader.item.implicitHeight : Math.round(540 * root.unit))
 
-    content: Body {
-      id: body
-      objectName: "local-ai-content"
+    // Both versions of KeyboardPanel accept children. Keep the body after the
+    // first open, including on shells without the newer content component.
+    Loader {
+      id: bodyLoader
       anchors.fill: parent
-      view: root.view
-      u: width / 312
-      assets: root.base
-      pictures: Quickshell.env("HOME") + "/.local-ai"
-      busy: !!root.ui.busy
-      onAct: function(action) { root.act(action) }
-      onDismissed: root.close()
-      // A theme with round corners rounds the panel's too.
-      layer.enabled: panel.inner > 0
-      layer.effect: MultiEffect { maskEnabled: true; maskSource: corners }
-      Rectangle { id: corners; anchors.fill: parent; radius: panel.inner; visible: false; layer.enabled: panel.inner > 0 }
+      active: false
+      sourceComponent: Body {
+        id: body
+        objectName: "local-ai-content"
+        view: root.view
+        u: width / 312
+        assets: root.base
+        pictures: Quickshell.env("HOME") + "/.local-ai"
+        busy: !!root.ui.busy
+        onAct: function(action) { root.act(action) }
+        onDismissed: root.close()
+        // A theme with round corners rounds the panel's too.
+        layer.enabled: panel.inner > 0
+        layer.effect: MultiEffect { maskEnabled: true; maskSource: corners }
+        Rectangle { id: corners; anchors.fill: parent; radius: panel.inner; visible: false; layer.enabled: panel.inner > 0 }
+      }
     }
   }
 }
