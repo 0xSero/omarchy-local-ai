@@ -18,8 +18,12 @@ Panel {
   id: root
   moduleName: "sero.local-ai"
   ipcTarget: "sero.local-ai"
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
+  // On a left or right bar the slot is as wide as the bar and as long as the mark; on a top or bottom one, the reverse.
+  // BarWidget has these two properties, Panel does not.
+  readonly property bool vertical: bar ? bar.vertical : false
+  readonly property int barSize: bar ? bar.barSize : Style.bar.sizeHorizontal
+  implicitWidth: vertical ? barSize : button.implicitWidth
+  implicitHeight: vertical ? button.implicitHeight : barSize
 
   readonly property int port: setting("port", 18700)
   readonly property string base: "http://127.0.0.1:" + port
