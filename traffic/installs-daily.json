@@ -658,8 +658,17 @@
   },
   {
     "day": "2026-12-22",
-    "active": 51,
-    "running": 6,
+    "active": 113,
+    "running": 11,
+    "new": 0,
+    "started": 0,
+    "failed": 0,
+    "opened": 0
+  },
+  {
+    "day": "2026-12-23",
+    "active": 49,
+    "running": 7,
     "new": 0,
     "started": 0,
     "failed": 0,
