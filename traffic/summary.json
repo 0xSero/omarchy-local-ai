@@ -1,28 +1,28 @@
 {
-  "updated": "2026-12-27",
+  "updated": "2026-12-28",
   "installs": {
     "installs": 491,
-    "today": 37,
+    "today": 40,
     "week": {
       "versions": {
-        "6.24.0": 111,
+        "6.24.0": 109,
         "6.13.0": 14,
         "6.13.3": 7,
-        "6.13.2": 2,
-        "6.13.7": 2,
+        "6.13.7": 3,
         "6.17.0": 2,
         "6.23.0": 1,
         "0.0.1": 1,
         "6.23.1": 1,
+        "6.13.2": 1,
         "6.13.6": 1,
         "6.19.0": 1
       },
       "hardware": {
-        "x86-64-avx2-cpu": 135,
-        "rtx-3090-24gb": 7,
-        "rtx-3060-12gb": 5,
-        "rtx-4060-laptop-8gb": 5,
+        "x86-64-avx2-cpu": 133,
+        "rtx-3090-24gb": 6,
         "none": 5,
+        "rtx-4060-laptop-8gb": 5,
+        "rtx-3060-12gb": 4,
         "rtx-5070-ti-16gb": 3,
         "rtx-4080-16gb": 3,
         "rtx-3080-ti-12gb": 3,
@@ -32,16 +32,17 @@
         "apple-m1-8gb": 2,
         "rtx-5080-16gb": 2,
         "rtx-a2000-laptop-8gb": 2,
-        "rtx-4060-8gb": 1,
-        "radeon-8060s-64gb": 1,
         "rtx-pro-500-blackwell": 1,
-        "local-intel-iris-xe-adl-gt2": 1,
         "rtx2060withmaxqdesign": 1,
+        "local-intel-iris-xe-adl-gt2": 1,
+        "rx-6700-xt-12gb": 1,
         "rtx-4060-ti-8gb": 1,
         "ryzen-ai-max-365-128gb": 1,
         "rtx-4090-24gb": 1,
+        "rx-7900-xt-20gb": 1,
         "rx-7900-xtx-24gb": 1,
         "rtx-5060-8gb": 1,
+        "rtx-2060-6gb": 1,
         "dgx-spark-gb10-128gb": 1,
         "rtx-pro-4500-blackwell-32gb": 1,
         "rtx-4070-12gb": 1,
@@ -52,22 +53,21 @@
         "rx-6800-xt-16gb": 1,
         "rtx-5060-ti-16gb": 1,
         "gtx-1060-6gb": 1,
-        "rx-7900-xt-20gb": 1,
         "rtx2080ti-22gb": 1,
         "rtx3080-12gb": 1
       }
     },
-    "month": 261,
+    "month": 259,
     "monthRunning": 63,
     "launched": 241,
-    "monthUsed": 94,
-    "monthStarted": 305,
-    "monthFailed": 75,
-    "monthOpened": 321,
+    "monthUsed": 92,
+    "monthStarted": 299,
+    "monthFailed": 72,
+    "monthOpened": 313,
     "monthDownloaded": 40
   },
   "marketplace": {
-    "views": 12778,
+    "views": 12824,
     "copies": 0,
     "hearts": 114
   },
@@ -76,38 +76,38 @@
     "forks": 40,
     "watchers": 0,
     "open_issues": 20,
-    "size_kb": 39785
+    "size_kb": 39790
   },
   "clones": {
-    "days": 119,
+    "days": 120,
     "first": "2026-08-29",
-    "last": "2026-12-25",
-    "total": 11515,
+    "last": "2026-12-26",
+    "total": 11546,
     "peak_day": "2026-12-04",
     "peak": 646,
-    "daily_uniques_sum": 5397,
-    "uniques_14d": 324
+    "daily_uniques_sum": 5415,
+    "uniques_14d": 281
   },
   "views": {
-    "days": 119,
+    "days": 120,
     "first": "2026-08-29",
-    "last": "2026-12-25",
-    "total": 5718,
+    "last": "2026-12-26",
+    "total": 5756,
     "peak_day": "2026-09-24",
     "peak": 354,
-    "daily_uniques_sum": 3565,
-    "uniques_14d": 257
+    "daily_uniques_sum": 3584,
+    "uniques_14d": 252
   },
   "stars": {
-    "days": 97,
+    "days": 98,
     "first": "2026-09-20",
-    "last": "2026-12-27",
+    "last": "2026-12-28",
     "first_count": 24,
     "last_count": 219,
     "gained": 195
   },
   "downloads": {
-    "total": 444,
+    "total": 445,
     "release_count": 92,
     "latest": "v7.1.0",
     "by_release": [
@@ -1166,11 +1166,11 @@
         "tag": "v5.0.1",
         "name": "v5.0.1",
         "published": "2026-09-16T14:48:38Z",
-        "downloads": 4,
+        "downloads": 5,
         "assets": [
           {
             "name": "omarchy-local-ai-5.0.1.tar.gz",
-            "downloads": 4
+            "downloads": 5
           }
         ]
       },
@@ -1198,7 +1198,7 @@
     ]
   },
   "interactions": {
-    "day": "2026-12-27",
+    "day": "2026-12-28",
     "stars": 219,
     "forks": 40,
     "watchers": 0,
@@ -1221,22 +1221,22 @@
     {
       "referrer": "github.com",
       "count": 75,
-      "uniques": 56
+      "uniques": 57
     },
     {
       "referrer": "Google",
-      "count": 64,
-      "uniques": 56
+      "count": 62,
+      "uniques": 54
     },
     {
       "referrer": "search.brave.com",
-      "count": 24,
-      "uniques": 21
+      "count": 22,
+      "uniques": 20
     },
     {
       "referrer": "DuckDuckGo",
-      "count": 17,
-      "uniques": 16
+      "count": 12,
+      "uniques": 11
     },
     {
       "referrer": "youtube.com",
@@ -1263,20 +1263,44 @@
     {
       "path": "/0xSero/omarchy-local-ai",
       "title": "Overview",
-      "count": 282,
-      "uniques": 230
+      "count": 271,
+      "uniques": 222
     },
     {
       "path": "/0xSero/omarchy-local-ai/blob/main/preview.png",
       "title": "/blob/main/preview.png",
-      "count": 12,
-      "uniques": 11
+      "count": 13,
+      "uniques": 12
     },
     {
       "path": "/0xSero/omarchy-local-ai/blob/main/README.md",
       "title": "/blob/main/README.md",
       "count": 8,
       "uniques": 7
+    },
+    {
+      "path": "/0xSero/omarchy-local-ai/releases/tag/v7.1.0",
+      "title": "/releases/tag/v7.1.0",
+      "count": 5,
+      "uniques": 4
+    },
+    {
+      "path": "/0xSero/omarchy-local-ai/pull/198",
+      "title": "/pull/198",
+      "count": 4,
+      "uniques": 3
+    },
+    {
+      "path": "/0xSero/omarchy-local-ai/tree/main/usage",
+      "title": "/tree/main/usage",
+      "count": 4,
+      "uniques": 3
+    },
+    {
+      "path": "/0xSero/omarchy-local-ai/blob/main/docs/from-6.md",
+      "title": "/blob/main/docs/from-6.md",
+      "count": 3,
+      "uniques": 3
     },
     {
       "path": "/0xSero/omarchy-local-ai/blob/main/docs/legacy-polkit.md",
@@ -1291,34 +1315,10 @@
       "uniques": 3
     },
     {
-      "path": "/0xSero/omarchy-local-ai/pull/198",
-      "title": "/pull/198",
-      "count": 3,
-      "uniques": 3
-    },
-    {
       "path": "/0xSero/omarchy-local-ai/pulls",
       "title": "/pulls",
       "count": 3,
       "uniques": 3
-    },
-    {
-      "path": "/0xSero/omarchy-local-ai/releases/tag/v7.1.0",
-      "title": "/releases/tag/v7.1.0",
-      "count": 3,
-      "uniques": 3
-    },
-    {
-      "path": "/0xSero/omarchy-local-ai/tree/main",
-      "title": "/tree/main",
-      "count": 3,
-      "uniques": 2
-    },
-    {
-      "path": "/0xSero/omarchy-local-ai/tree/main/test",
-      "title": "/tree/main/test",
-      "count": 3,
-      "uniques": 2
     }
   ]
 }
