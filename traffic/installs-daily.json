@@ -748,11 +748,20 @@
   },
   {
     "day": "2027-01-01",
-    "active": 40,
+    "active": 101,
+    "running": 11,
+    "new": 0,
+    "started": 15,
+    "failed": 0,
+    "opened": 1
+  },
+  {
+    "day": "2027-01-02",
+    "active": 41,
     "running": 7,
     "new": 0,
-    "started": 9,
-    "failed": 0,
+    "started": 8,
+    "failed": 1,
     "opened": 0
   }
 ]
